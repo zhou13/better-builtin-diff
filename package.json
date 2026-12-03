@@ -1,0 +1,38 @@
+{
+  "name": "better-builtin-diff",
+  "version": "0.2.1",
+  "type": "module",
+  "private": true,
+  "files": [
+    "paseo-plugin.json",
+    "index.client.ts",
+    "index.server.ts",
+    "shared/",
+    "server/",
+    "client/",
+    "assets/",
+    "OVERVIEW.md"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit --lib ES2023,DOM,DOM.Iterable",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "@getpaseo/plugin": "0.18.2",
+    "@getpaseo/protocol": "0.18.2",
+    "@types/node": "26.6.11",
+    "@types/react": "~19.2.0",
+    "react": "19.1.0",
+    "react-native": "0.81.5",
+    "typescript": "~5.9.3",
+    "zod": "^4.4.3"
+  },
+  "dependencies": {
+    "@getpaseo/highlight": "0.18.2"
+  },
+  "description": "Search diffs and expand surrounding code directly in Paseo’s built-in Changes panel.",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zhou13/better-builtin-diff.git"
+  }
+}

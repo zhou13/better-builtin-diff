@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { findMatches, locate, MATCH_LIMIT, readLayout } from "../client/diff.ts";
+
+const lines = [
+  { type: "header", content: "@@ [s] @@" },
+  { type: "remove", content: "A[S]e" },
+  { type: "add", content: "xy[s]Z[s]" },
+];
+const source = { hunks: [{ lines }] };
+const file = {
+  path: "one.txt",
+  fileIndex: 0,
+  top: 0,
+  bottom: 70,
+  gutterWidth: 20,
+  headerHeight: 18,
+  rowStart: 0,
+  rowEnd: 1,
+  isCollapsed: true,
+  file: source,
+};
+
+test("finds case-insensitive literal occurrences in both sides of a collapsed file", () => {
+  const hits = findMatches([file], "[s]");
+  assert.deepEqual(
+    hits.map((hit) => [hit.line, hit.start, hit.end]),
+    [
+      [1, 1, 4],
+      [2, 2, 5],
+      [2, 6, 9],
+    ]
+  );
+  assert.deepEqual(findMatches([file], ""), []);
+});
+
+test("uses wrapped grapheme widths on the correct side of a split diff", () => {
+  const hit = findMatches([file], "[s]")[1];
+  const row = {
+    kind: "line",
+    top: 18,
+    cells: [
+      { sourceIdentity: { hunkIndex: 0, lineIndex: 1 }, fragments: [] },
+      {
+        sourceIdentity: { hunkIndex: 0, lineIndex: 2 },
+        fragments: [
+          {
+            start: 0,
+            end: 3,
+            top: 0,
+            graphemes: [
+              { start: 0, end: 1, width: 6 },
+              { start: 1, end: 2, width: 7 },
+              { start: 2, end: 3, width: 5 },
+            ],
+          },
+          {
+            start: 3,
+            end: 5,
+            top: 18,
+            graphemes: [
+              { start: 3, end: 4, width: 8 },
+              { start: 4, end: 5, width: 5 },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const layout = readLayout({
+    files: [{ ...file, isCollapsed: false }],
+    rows: [row],
+    lineHeight: 18,
+    viewportWidth: 400,
+    wrapLines: true,
+  });
+  assert.ok(layout);
+  const destination = locate(layout, layout.files[0], hit);
+  assert.deepEqual(destination.spans, [
+    { x: 241, top: 18, width: 5 },
+    { x: 228, top: 36, width: 13 },
+  ]);
+});
+
+test("keeps one extra result to distinguish the cap from an exact count", () => {
+  const fileWithMatches = {
+    ...file,
+    file: { hunks: [{ lines: [{ type: "add", content: "a".repeat(MATCH_LIMIT + 50) }] }] },
+  };
+  assert.equal(findMatches([fileWithMatches], "a").length, MATCH_LIMIT + 1);
+});

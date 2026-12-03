@@ -1,0 +1,19 @@
+{
+  "id": "better-builtin-diff",
+  "name": "Better Built-in Diff",
+  "description": "Search diffs and expand surrounding code directly in Paseo’s built-in Changes panel.",
+  "requirements": {
+    "paseo": ">=0.18.2"
+  },
+  "build": [
+    [
+      "npm",
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts"
+    ]
+  ],
+  "media": [
+    "assets/changes.png"
+  ]
+}

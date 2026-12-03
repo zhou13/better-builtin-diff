@@ -4,7 +4,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { contextRange, expand, remaining } from "../client/context.ts";
+import { contextRange, expand, gapActions, remaining } from "../client/context.ts";
 import { readContext } from "../server/source.ts";
 
 test("expansion from both sides of a gap meets without duplicating a line after an insertion", () => {
@@ -24,6 +24,12 @@ test("expansion from both sides of a gap meets without duplicating a line after 
     lines: [header, { type: "context", content: "end" }],
   };
   const file = { hunks: [h, next] };
+  assert.deepEqual(gapActions(file, 0), []);
+  assert.deepEqual(gapActions(file, 1), [
+    { hunkIndex: 1, direction: "up", available: 37 },
+    { hunkIndex: 0, direction: "down", available: 37 },
+  ]);
+  assert.deepEqual(gapActions(file, 2, 44), [{ hunkIndex: 1, direction: "down", available: 4 }]);
   const page = Array.from({ length: 30 }, (_, i) => String(i + 2));
   const first = expand(file, 0, "down", page);
   assert.equal(remaining(first, 0, "down"), 7);
@@ -43,6 +49,8 @@ test("expansion from both sides of a gap meets without duplicating a line after 
   );
   assert.equal(remaining(all, 1, "up"), 0);
   assert.equal(remaining(all, 1, "down", 40), 0);
+  assert.deepEqual(gapActions(all, 1), []);
+  assert.deepEqual(gapActions(all, 2, 40), []);
   assert.equal(all.hunks[1].lines[0].content, "@@ -32,8 +33,8 @@ function name");
   assert.equal(all.hunks[1].lines.at(-1), next.lines.at(-1));
   assert.equal(h.lines.length, 3);
@@ -60,6 +68,7 @@ test("zero-length hunk ranges use the gap after the numbered line", () => {
     ],
   };
   assert.equal(remaining({ hunks: [h] }, 0, "up"), 7);
+  assert.deepEqual(gapActions({ hunks: [h] }, 0), [{ hunkIndex: 0, direction: "up", available: 7 }]);
   assert.equal(contextRange(h, "up", 7).oldStart, 0);
   const after = expand({ hunks: [h] }, 0, "down", ["nine"]).hunks[0];
   assert.equal(after.oldStart, 8);

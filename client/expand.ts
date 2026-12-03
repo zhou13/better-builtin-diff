@@ -1,7 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { contextRpc, PAGE } from "../shared/context";
 import { checkoutCache, findCheckout, replaceFile } from "./checkout";
-import { contextRange, expand, remaining, type Direction, type FileDiff } from "./context";
+import { contextRange, expand, gapActions, remaining, type Direction, type FileDiff } from "./context";
 import { field, readLayout, type Layout } from "./diff";
 import { bindSurface, color, ROOT, SCROLL, visible } from "./surface";
 
@@ -185,6 +185,7 @@ function attach(
         const section = model.files[Number(field(row, "fileIndex"))];
         if (!section || (y < top + section.headerHeight && section.top <= top)) continue;
         if (!header) {
+          if (index !== section.file.hunks.length - 1) continue;
           const lines = field(section.file.hunks[index], "lines");
           if (!Array.isArray(lines) || field(id, "lineIndex") !== lines.length - 1) continue;
         }
@@ -192,15 +193,11 @@ function attach(
         if (!checkout) continue;
         const { file } = checkout;
         const total = sourceInfo.get(file)?.total;
-        if (!header && total === undefined) continue;
-        const up = header ? remaining(file, index, "up", total) : 0,
-          down = remaining(file, index, "down", total);
-        let first = header;
-        for (const direction of ["up", "down"] as const) {
-          const count = Math.min(PAGE, direction === "up" ? up : down);
-          if (!count) continue;
-          const key = JSON.stringify([file.path, index, direction]);
-          if (live.has(key)) continue;
+        const actions = gapActions(file, header ? index : index + 1, total);
+        for (const action of actions) {
+          const { hunkIndex, direction, available } = action;
+          const count = Math.min(PAGE, available);
+          const key = JSON.stringify([file.path, hunkIndex, direction]);
           live.add(key);
           let button = buttons.get(key);
           if (!button) {
@@ -234,9 +231,8 @@ function attach(
             buttons.set(key, button);
           }
           const arrow = direction === "up" ? "↑" : "↓";
-          const title = `Expand ${
-            Number.isFinite(direction === "up" ? up : down) ? "" : "up to "
-          }${count} lines ${direction === "up" ? "above" : "below"}`;
+          const from = direction === "up" ? "up from the end" : "down from the start";
+          const title = `Expand ${Number.isFinite(available) ? "" : "up to "}${count} lines ${from} of the gap`;
           button.setAttribute("aria-label", title);
           button.title = title;
           const label = arrow + " " + count;
@@ -244,11 +240,10 @@ function attach(
           if (badge && badge.textContent !== label) badge.textContent = label;
           button.style.top = y - top + "px";
           button.style.height = model.lineHeight + "px";
-          button.style.left = first ? "0" : "auto";
-          button.style.right = direction === "up" && down ? "54px" : "4px";
+          button.style.left = header && action === actions[0] ? "0" : "auto";
+          button.style.right = direction === "up" && actions.length === 2 ? "54px" : "4px";
           button.disabled = busy;
-          button.onclick = () => void click(checkout, index, direction);
-          first = false;
+          button.onclick = () => void click(checkout, hunkIndex, direction);
         }
       }
     }

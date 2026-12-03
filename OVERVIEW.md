@@ -4,7 +4,7 @@ Search a diff, expand surrounding code, and return to individual review comments
 
 Click the copy icon beside the current branch in Changes to copy its full name to the clipboard. A checkmark confirms the copy.
 
-Click **↑ 30** or the adjacent `@@` header in Paseo’s Changes panel to show the preceding unchanged lines. Click **↓ 30** to show the lines following that hunk. Each click reveals up to 30 lines in the current layout. You can expand a gap from either end. When the header scrolls out of view, the down arrow also appears at the last expanded line. When only the down arrow is available, clicking the header expands downward. The plugin checks the end of the file when you request following context.
+Each `@@` header controls the hidden lines immediately above it. Click **↑** or the adjacent header to reveal up to 30 lines immediately before the hunk. Between two hunks, click **↓** on the same header to reveal lines immediately after the preceding hunk. Both arrows disappear when the gap closes. At the end of the diff, click **↓** on the final context line to reveal more of the file. The plugin checks the end of the file when you request following context.
 
 Click inside the diff and press Cmd+F on macOS or Ctrl+F on Windows and Linux. You can also open the diff and choose **Find in Changes** in the Command Center. Type literal text to jump to the first match. Enter and Shift+Enter move forward and backward. Escape closes the search.
 

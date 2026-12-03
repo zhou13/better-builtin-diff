@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import {
+  activeMatchIndex,
   field,
   findMatches,
   locate,
@@ -161,19 +162,7 @@ function makeFindBar(root: HTMLElement, scroller: HTMLElement, onClose: () => vo
       sources = model.files.map((f) => f.file.hunks);
       paths = model.files.map((f) => f.path);
       hits = findMatches(model.files, query);
-      index = old
-        ? Math.max(
-            0,
-            hits.findIndex(
-              (hit, position) =>
-                position < MATCH_LIMIT &&
-                hit.path === old.path &&
-                hit.hunk === old.hunk &&
-                hit.line === old.line &&
-                hit.start === old.start
-            )
-          )
-        : 0;
+      index = activeMatchIndex(hits, old);
       cachedFor = undefined;
       reveal = true;
       expanding = undefined;

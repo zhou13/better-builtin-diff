@@ -22,8 +22,8 @@ const layout = z.object({
   viewportWidth: z.number(),
   wrapLines: z.boolean(),
 });
-const hunk = z.object({ lines: items });
-const line = z.object({ type: z.string(), content: z.string() });
+const hunk = z.object({ oldStart: z.number(), newStart: z.number(), lines: items });
+const line = z.object({ type: z.enum(["header", "add", "remove", "context"]), content: z.string() });
 const fragment = z.object({
   top: z.number(),
   start: z.number(),
@@ -38,6 +38,8 @@ export type Section = Layout["files"][number];
 
 export interface Match {
   path: string;
+  side: "old" | "new";
+  lineNumber: number;
   hunk: number;
   line: number;
   start: number;
@@ -71,13 +73,19 @@ export function findMatches(files: Layout["files"], query: string): Match[] {
   const hits: Match[] = [];
   for (const file of files) {
     for (const [h, value] of file.file.hunks.entries()) {
-      const lines = hunk.safeParse(value).data?.lines ?? [];
-      for (const [n, source] of lines.entries()) {
+      const parsed = hunk.safeParse(value).data;
+      if (!parsed) continue;
+      let oldLine = parsed.oldStart;
+      let newLine = parsed.newStart;
+      for (const [n, source] of parsed.lines.entries()) {
         const entry = line.safeParse(source).data;
         if (!entry || entry.type === "header") continue;
+        const removed = entry.type === "remove";
         for (const match of entry.content.matchAll(expression)) {
           hits.push({
             path: file.path,
+            side: removed ? "old" : "new",
+            lineNumber: removed ? oldLine : newLine,
             hunk: h,
             line: n,
             start: match.index,
@@ -85,10 +93,24 @@ export function findMatches(files: Layout["files"], query: string): Match[] {
           });
           if (hits.length > MATCH_LIMIT) return hits;
         }
+        if (!removed) newLine++;
+        if (entry.type !== "add") oldLine++;
       }
     }
   }
   return hits;
+}
+
+export function activeMatchIndex(hits: Match[], previous?: Match) {
+  if (!previous) return 0;
+  const index = hits.findIndex(
+    (hit) =>
+      hit.path === previous.path &&
+      hit.side === previous.side &&
+      hit.lineNumber === previous.lineNumber &&
+      hit.start === previous.start
+  );
+  return index >= 0 && index < MATCH_LIMIT ? index : 0;
 }
 
 export function locate(model: Layout, file: Section, match: Match) {

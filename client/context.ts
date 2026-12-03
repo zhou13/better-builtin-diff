@@ -27,6 +27,18 @@ export function remaining(file: FileDiff, index: number, direction: Direction, t
   return h.lines.at(-1)?.type === "context" ? Infinity : 0;
 }
 
+export function gapActions(file: FileDiff, gapIndex: number, total?: number) {
+  const actions: { hunkIndex: number; direction: Direction; available: number }[] = [];
+  const previous = file.hunks[gapIndex - 1];
+  const next = file.hunks[gapIndex];
+  if (!previous && !next) return actions;
+  const available = next ? gap(next, previous) : remaining(file, gapIndex - 1, "down", total);
+  if (available <= 0) return actions;
+  if (next) actions.push({ hunkIndex: gapIndex, direction: "up", available });
+  if (previous) actions.push({ hunkIndex: gapIndex - 1, direction: "down", available });
+  return actions;
+}
+
 export function contextRange(h: Hunk, direction: Direction, count: number) {
   const first = offset(h.newStart, h.newCount);
   const contents = h.lines

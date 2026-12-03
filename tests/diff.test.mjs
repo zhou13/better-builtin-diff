@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readReviewText } from "../client/review-target.ts";
-import { findMatches, locate, locateComment, MATCH_LIMIT, readLayout } from "../client/diff.ts";
+import { activeMatchIndex, findMatches, locate, locateComment, MATCH_LIMIT, readLayout } from "../client/diff.ts";
 
 const lines = [
   { type: "header", content: "@@ [s] @@" },
   { type: "remove", content: "A[S]e" },
   { type: "add", content: "xy[s]Z[s]" },
 ];
-const source = { hunks: [{ lines }] };
+const source = { hunks: [{ oldStart: 20, newStart: 22, lines }] };
 const file = {
   path: "one.txt",
   fileIndex: 0,
@@ -83,10 +83,19 @@ test("uses wrapped grapheme widths on the correct side of a split diff", () => {
   ]);
 });
 
+test("keeps the selected occurrence on the same side and column when context is prepended", () => {
+  const changed = ["header", "remove", "add"].map((type) => ({ type, content: "x x" }));
+  const search = (oldStart, newStart, lines) =>
+    findMatches([{ ...file, file: { hunks: [{ oldStart, newStart, lines }] } }], "x");
+  const before = search(20, 20, changed);
+  const after = search(19, 19, [changed[0], { type: "context", content: "x" }, ...changed.slice(1)]);
+  assert.deepEqual(before.map((hit) => activeMatchIndex(after, hit)), [1, 2, 3, 4]);
+});
+
 test("keeps one extra result to distinguish the cap from an exact count", () => {
   const fileWithMatches = {
     ...file,
-    file: { hunks: [{ lines: [{ type: "add", content: "a".repeat(MATCH_LIMIT + 50) }] }] },
+    file: { hunks: [{ oldStart: 0, newStart: 1, lines: [{ type: "add", content: "a".repeat(MATCH_LIMIT + 50) }] }] },
   };
   assert.equal(findMatches([fileWithMatches], "a").length, MATCH_LIMIT + 1);
 });

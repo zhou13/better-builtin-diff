@@ -284,13 +284,10 @@ function attach(
   };
 }
 
-export function installExpansion(client: PluginClientContext) {
+export function installExpansion(client: PluginClientContext, serverId: string) {
   const surfaces = new Map<HTMLElement, () => void>();
-  let serverId: string | undefined;
-  let stopped = false;
-  let retry = 0;
   function mount(root: HTMLElement) {
-    if (!serverId || surfaces.has(root)) return;
+    if (surfaces.has(root)) return;
     const view = bindSurface(root),
       scroll = root.querySelector<HTMLElement>(SCROLL),
       cache = checkoutCache(root);
@@ -324,22 +321,9 @@ export function installExpansion(client: PluginClientContext) {
         } else if (node.children.length) node.querySelectorAll<HTMLElement>(ROOT).forEach(mount);
       }
   });
-  async function start() {
-    try {
-      const directory = await client.paseo.hosts.list();
-      if (stopped) return;
-      serverId = directory.self.serverId;
-    } catch {
-      if (!stopped) retry = window.setTimeout(() => void start(), 5000);
-      return;
-    }
-    observer.observe(document.body, { childList: true, subtree: true });
-    scan();
-  }
-  void start();
+  observer.observe(document.body, { childList: true, subtree: true });
+  scan();
   return () => {
-    stopped = true;
-    clearTimeout(retry);
     observer.disconnect();
     for (const dispose of surfaces.values()) dispose();
     surfaces.clear();

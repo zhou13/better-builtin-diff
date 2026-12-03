@@ -1,7 +1,7 @@
 {
   "id": "better-builtin-diff",
   "name": "Better Built-in Diff",
-  "description": "Search diffs and expand surrounding code directly in Paseo’s built-in Changes panel.",
+  "description": "Search and expand Paseo’s built-in diff, and jump to commented lines from chat.",
   "requirements": {
     "paseo": ">=0.18.2"
   },

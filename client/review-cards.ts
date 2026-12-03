@@ -1,0 +1,318 @@
+import { field } from "./diff";
+import { ownerProps, reviewPane, sentFrames } from "./review-bridge";
+import { reviewHistory } from "./review-history";
+import { reviewNavigation } from "./review-navigation";
+import { readReviewText, reviewSchema, type Review, type ReviewComment } from "./review-target";
+
+const DRAFT = '[data-testid="composer-review-attachment-pill"]';
+const SENT = '[data-testid="user-message"]';
+const css = `
+[data-bbd-review-original] { display:none !important }
+.bbd-review-cards { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; max-width:100%; position:relative; font:13px/1.3 system-ui,sans-serif }
+.bbd-review-card { box-sizing:border-box; display:grid; gap:2px; text-align:start; background:var(--colors-surface1,Canvas); color:var(--colors-foreground,CanvasText); border:1px solid var(--colors-border-accent,GrayText); border-radius:7px; padding:6px 10px; font:inherit; width:max-content; max-width:min(230px,100%,68vw); cursor:pointer }
+.bbd-review-card:hover,.bbd-review-card:focus-visible { outline:2px solid var(--colors-foreground,CanvasText); outline-offset:-2px }
+.bbd-review-card strong,.bbd-review-card span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+.bbd-review-card span { color:var(--colors-foreground-muted,GrayText) }
+.bbd-review-remove { align-self:flex-start; border:0; border-radius:4px; background:transparent; color:var(--colors-foreground-muted,GrayText); padding:4px; font:inherit; cursor:pointer }
+.bbd-review-popover { position:fixed; z-index:2147483646; box-sizing:border-box; width:max-content; max-width:min(420px,calc(100vw - 16px)); max-height:min(45vh,420px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:9px 12px; border:1px solid var(--colors-border-accent,GrayText); border-radius:7px; background:var(--colors-surface1,Canvas); color:var(--colors-foreground,CanvasText); box-shadow:0 3px 16px #0003; font:13px/1.45 system-ui,sans-serif }
+.bbd-review-popover strong { display:block; margin-bottom:4px }
+.bbd-review-line { position:absolute; box-sizing:border-box; z-index:2; pointer-events:none; background:rgba(65,145,255,.18); box-shadow:inset 3px 0 #488bff,inset 0 0 0 1px rgba(70,138,255,.8) }
+`;
+
+function location(comment: ReviewComment, full: boolean) {
+  const path = full ? comment.filePath : comment.filePath.split("/").pop();
+  return path + ":" + comment.lineNumber + (comment.side === "old" ? " (old)" : "");
+}
+
+export function installReviewCards(serverId: string) {
+  const style = document.createElement("style");
+  style.textContent = css;
+  document.head.append(style);
+  const mounted = new Map<
+    HTMLElement,
+    { group: HTMLElement; attachment: unknown; disabled: boolean }
+  >();
+  const history = reviewHistory();
+  interface SentState {
+    key: string;
+    attachments?: unknown;
+    saved?: Review[];
+    placeholders: HTMLElement[];
+    message?: string;
+    rendered?: ReturnType<typeof readReviewText>;
+    nativeText?: HTMLElement;
+    prompt?: HTMLElement;
+  }
+  const sent = new Map<HTMLElement, SentState>();
+  const drafts = new Set<HTMLElement>();
+  const popover = document.createElement("div");
+  popover.id = "bbd-review-preview-" + serverId;
+  popover.className = "bbd-review-popover";
+  let anchor: HTMLElement | undefined;
+  let dismiss = 0;
+  function hide() {
+    clearTimeout(dismiss);
+    anchor?.removeAttribute("aria-describedby");
+    anchor = undefined;
+    popover.remove();
+  }
+  function leave() {
+    clearTimeout(dismiss);
+    dismiss = window.setTimeout(hide, 150);
+  }
+  popover.onpointerenter = () => clearTimeout(dismiss);
+  popover.onpointerleave = leave;
+  function preview(button: HTMLElement, comment: ReviewComment) {
+    hide();
+    anchor = button;
+    popover.setAttribute("role", "tooltip");
+    button.setAttribute("aria-describedby", popover.id);
+    const title = document.createElement("strong");
+    title.textContent = location(comment, true);
+    popover.replaceChildren(title, document.createTextNode(comment.body));
+    document.body.append(popover);
+    const rect = button.getBoundingClientRect();
+    const above = rect.top - popover.offsetHeight - 4;
+    popover.style.top =
+      Math.max(
+        8,
+        above >= 8 ? above : Math.min(rect.bottom + 4, innerHeight - popover.offsetHeight - 8)
+      ) + "px";
+    popover.style.left =
+      Math.max(8, Math.min(rect.left, innerWidth - popover.offsetWidth - 8)) + "px";
+  }
+  const navigation = reviewNavigation((message) => {
+    hide();
+    popover.setAttribute("role", "status");
+    popover.textContent = message;
+    popover.style.top = "12px";
+    popover.style.left = "12px";
+    document.body.append(popover);
+    dismiss = window.setTimeout(hide, 4500);
+  });
+
+  function unmount(original: HTMLElement) {
+    const previous = mounted.get(original);
+    if (anchor && previous?.group.contains(anchor)) hide();
+    previous?.group.remove();
+    original.removeAttribute("data-bbd-review-original");
+    mounted.delete(original);
+  }
+
+  function mount(frame: HTMLElement, raw: unknown, draft: boolean) {
+    const original = draft ? frame.parentElement : frame;
+    if (!original) return;
+    const disabled = draft && frame.getAttribute("aria-disabled") === "true";
+    const previous = mounted.get(original);
+    if (previous?.attachment === raw && previous?.disabled === disabled) return;
+    const pane = reviewPane(frame.closest<HTMLElement>(SENT) ?? frame);
+    const parsed = reviewSchema.safeParse(raw);
+    if (!pane || pane.serverId !== serverId || !parsed.success) {
+      if (previous) unmount(original);
+      return;
+    }
+    if (previous) unmount(original);
+    const group = document.createElement("div");
+    group.className = "bbd-review-cards";
+    group.setAttribute("role", "group");
+    group.setAttribute("aria-label", "Review comments");
+    const review: Review = parsed.data;
+    for (const comment of review.comments) {
+      const button = document.createElement("button");
+      button.className = "bbd-review-card";
+      button.type = "button";
+      button.disabled = disabled;
+      button.setAttribute("aria-label", location(comment, true) + " — " + comment.body);
+      const title = document.createElement("strong");
+      title.textContent = location(comment, false);
+      const body = document.createElement("span");
+      body.textContent = comment.body;
+      button.append(title, body);
+      button.onpointerenter = () => preview(button, comment);
+      button.onpointerleave = leave;
+      button.onfocus = () => preview(button, comment);
+      button.onblur = leave;
+      button.onclick = (event) => {
+        event.stopPropagation();
+        hide();
+        navigation.reveal(pane, review, comment);
+      };
+      group.append(button);
+    }
+    const remove = draft ? frame.nextElementSibling : null;
+    if (remove instanceof HTMLElement) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "bbd-review-remove";
+      button.disabled = disabled;
+      button.textContent = "×";
+      button.title = button.ariaLabel = remove.getAttribute("aria-label") || "Remove review";
+      button.onclick = () => remove.click();
+      group.append(button);
+    }
+    original.after(group);
+    original.setAttribute("data-bbd-review-original", "");
+    mounted.set(original, { group, attachment: raw, disabled });
+  }
+
+  function clearSaved(state: SentState) {
+    for (const anchor of state.placeholders) {
+      unmount(anchor);
+      anchor.remove();
+    }
+    state.placeholders = [];
+    state.prompt?.remove();
+    state.nativeText?.removeAttribute("data-bbd-review-original");
+    state.nativeText = state.prompt = undefined;
+  }
+
+  function inspectMessage(message: HTMLElement) {
+    for (const props of ownerProps(message)) {
+      const body = field(props, "message");
+      const agent = field(props, "agentId");
+      const id = field(props, "messageId") || field(props, "itemId");
+      if (typeof agent !== "string" || typeof id !== "string" || typeof body !== "string") continue;
+      const pane = reviewPane(message);
+      if (pane?.serverId !== serverId) return;
+      const key = JSON.stringify([serverId, pane.workspaceId, agent, id]);
+      let state = sent.get(message);
+      if (state && state.key !== key) {
+        clearSaved(state);
+        state = undefined;
+      }
+      state ??= { key, placeholders: [] };
+      sent.set(message, state);
+      const attachments = field(props, "attachments");
+      if (
+        Array.isArray(attachments) &&
+        attachments.some((item) => field(item, "type") === "review")
+      ) {
+        clearSaved(state);
+        const frames = sentFrames(message);
+        if (state.attachments !== attachments) {
+          state.attachments = attachments;
+          state.saved = attachments.flatMap((item) => {
+            const review = reviewSchema.safeParse(item).data;
+            return review ? [review] : [];
+          });
+          if (state.saved.length) void history.save(key, state.saved);
+        }
+        attachments.forEach((item, index) => {
+          const frame = frames.get("review:" + index);
+          if (frame && field(item, "type") === "review") mount(frame, item, false);
+        });
+      } else {
+        if (state.message !== body) {
+          clearSaved(state);
+          state.message = body;
+          state.rendered = readReviewText(body);
+        }
+        const reviews = state.rendered?.reviews ?? state.saved;
+        if (!reviews) {
+          if (state.attachments === null) return;
+          state.attachments = null;
+          const pending = state;
+          void history.read(key).then((reviews) => {
+            if (sent.get(message) !== pending || pending.saved || !message.isConnected) return;
+            pending.saved = reviews;
+            if (reviews.length) inspectMessage(message);
+          });
+          return;
+        }
+        if (!reviews.length) return;
+        const text = message.querySelector<HTMLElement>('[data-message-text="true"]');
+        if (text && state.rendered && state.nativeText !== text) {
+          state.nativeText?.removeAttribute("data-bbd-review-original");
+          state.prompt?.remove();
+          state.nativeText = text;
+          text.setAttribute("data-bbd-review-original", "");
+          const prompt = document.createElement("div");
+          prompt.className = text.className;
+          prompt.dir = "auto";
+          prompt.textContent = state.rendered.prompt;
+          if (state.rendered.prompt) text.after(prompt);
+          state.prompt = prompt;
+        }
+        reviews.forEach((review, i) => {
+          let original = state.placeholders[i];
+          if (!original?.isConnected) {
+            original = document.createElement("span");
+            if (text) text.before(original);
+            else message.prepend(original);
+            state.placeholders[i] = original;
+          }
+          mount(original, review, false);
+        });
+      }
+      return;
+    }
+  }
+
+  function inspect(element: HTMLElement) {
+    if (!element.matches(DRAFT)) {
+      inspectMessage(element);
+      return;
+    }
+    drafts.add(element);
+    for (const props of ownerProps(element)) {
+      const attachment = field(props, "attachment");
+      if (field(attachment, "kind") === "review") {
+        mount(element, field(attachment, "attachment"), true);
+        return;
+      }
+    }
+    if (element.parentElement && mounted.has(element.parentElement)) unmount(element.parentElement);
+  }
+
+  const selector = DRAFT + "," + SENT;
+  function scan(element: HTMLElement) {
+    if (element.matches(selector)) inspect(element);
+    element.querySelectorAll<HTMLElement>(selector).forEach(inspect);
+  }
+  const observer = new MutationObserver((records) => {
+    const messages = new Set<HTMLElement>();
+    for (const record of records) {
+      for (const node of record.addedNodes) {
+        if (
+          !(node instanceof HTMLElement) ||
+          node.classList.contains("bbd-review-cards") ||
+          node.closest(".bbd-review-popover")
+        )
+          continue;
+        scan(node);
+        const message = node.parentElement?.closest<HTMLElement>(SENT);
+        if (message) messages.add(message);
+      }
+    }
+    for (const message of messages) inspect(message);
+    for (const original of mounted.keys()) if (!original.isConnected) unmount(original);
+    for (const draft of drafts) if (!draft.isConnected) drafts.delete(draft);
+    for (const [message, state] of sent)
+      if (!message.isConnected) {
+        clearSaved(state);
+        sent.delete(message);
+      }
+  });
+  const escape = (event: KeyboardEvent) => {
+    if (event.key === "Escape") hide();
+  };
+  document.addEventListener("keydown", escape);
+  observer.observe(document.body, { subtree: true, childList: true });
+  scan(document.body);
+  // Editing a draft can change its React props without changing the native comment count or DOM.
+  const refresh = window.setInterval(() => {
+    for (const draft of drafts) inspect(draft);
+  }, 450);
+  return () => {
+    clearInterval(refresh);
+    observer.disconnect();
+    document.removeEventListener("keydown", escape);
+    navigation.clear();
+    hide();
+    for (const original of mounted.keys()) unmount(original);
+    for (const state of sent.values()) clearSaved(state);
+    sent.clear();
+    history.close();
+    style.remove();
+  };
+}

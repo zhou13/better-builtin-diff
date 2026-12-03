@@ -1,12 +1,32 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
 import { installExpansion } from "./client/expand";
+import { installReviewCards } from "./client/review-cards";
 import { installDiffFind } from "./client/web";
 
 export default function contribute(client: PluginClientContext) {
   if (Platform.OS !== "web") return () => {};
   const find = installDiffFind();
-  const stopExpansion = installExpansion(client);
+  let stopped = false;
+  let retry = 0;
+  let stopHost: (() => void) | undefined;
+  async function start() {
+    let serverId: string;
+    try {
+      serverId = (await client.paseo.hosts.list()).self.serverId;
+    } catch {
+      if (!stopped) retry = window.setTimeout(() => void start(), 5000);
+      return;
+    }
+    if (stopped) return;
+    const stopExpansion = installExpansion(client, serverId);
+    const stopReviews = installReviewCards(serverId);
+    stopHost = () => {
+      stopReviews();
+      stopExpansion();
+    };
+  }
+  void start();
   client.addCommandCenterItem({
     id: "find",
     context: "workspace",
@@ -16,7 +36,9 @@ export default function contribute(client: PluginClientContext) {
     onSelect: () => find.open(),
   });
   return () => {
-    stopExpansion();
+    stopped = true;
+    clearTimeout(retry);
+    stopHost?.();
     find.dispose();
   };
 }

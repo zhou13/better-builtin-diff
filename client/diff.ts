@@ -1,3 +1,4 @@
+import type { ReviewComment } from "./review-target";
 import { z } from "zod";
 
 // Paseo owns these objects. Read only the fields needed by the open viewer.
@@ -123,4 +124,34 @@ export function locate(model: Layout, file: Section, match: Match) {
     }
   }
   return undefined;
+}
+
+export function locateComment(model: Layout, file: Section, comment: ReviewComment) {
+  if (file.path !== comment.filePath) return;
+  const lineKey = comment.side === "old" ? "oldLineNumber" : "newLineNumber";
+  for (let i = file.rowStart; i < file.rowEnd; i++) {
+    const row = model.rows[i];
+    const cells = field(row, "cells");
+    if (!Array.isArray(cells)) continue;
+    for (const [column, cell] of cells.entries()) {
+      const target = field(cell, "reviewTarget");
+      if (cells.length > 1 && field(target, "side") !== comment.side) continue;
+      if (
+        field(target, lineKey) !== comment.lineNumber ||
+        field(target, "lineType") !== comment.context.targetLine.type ||
+        field(target, "content") !== comment.context.targetLine.content
+      )
+        continue;
+      const top = field(row, "top");
+      const height = field(row, "height");
+      const reviewHeight = field(row, "reviewHeight");
+      if (typeof top !== "number" || typeof height !== "number") continue;
+      return {
+        top,
+        height: Math.max(model.lineHeight, height - Number(reviewHeight ?? 0)),
+        column,
+        columns: cells.length,
+      };
+    }
+  }
 }

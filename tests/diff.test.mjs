@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { findMatches, locate, MATCH_LIMIT, readLayout } from "../client/diff.ts";
+import { readReviewText } from "../client/review-target.ts";
+import { findMatches, locate, locateComment, MATCH_LIMIT, readLayout } from "../client/diff.ts";
 
 const lines = [
   { type: "header", content: "@@ [s] @@" },
@@ -88,4 +89,78 @@ test("keeps one extra result to distinguish the cap from an exact count", () => 
     file: { hunks: [{ lines: [{ type: "add", content: "a".repeat(MATCH_LIMIT + 50) }] }] },
   };
   assert.equal(findMatches([fileWithMatches], "a").length, MATCH_LIMIT + 1);
+});
+
+test("review anchors distinguish split sides, unified context coordinates, and replaced text", () => {
+  const target = { oldLineNumber: 4, newLineNumber: 5, content: "keep", lineType: "context" };
+  const left = { reviewTarget: { ...target, side: "old" } };
+  const right = { reviewTarget: { ...target, side: "new" } };
+  const model = (cells) => ({
+    lineHeight: 15,
+    rows: [{ top: 48, height: 75, reviewHeight: 45, cells }],
+  });
+  const comment = {
+    filePath: file.path,
+    side: "old",
+    lineNumber: 4,
+    context: { targetLine: { content: "keep", type: "context" } },
+  };
+  assert.deepEqual(locateComment(model([right]), file, comment), {
+    top: 48,
+    height: 30,
+    column: 0,
+    columns: 1,
+  });
+  assert.deepEqual(
+    locateComment(model([left, right]), file, { ...comment, side: "new", lineNumber: 5 }),
+    { top: 48, height: 30, column: 1, columns: 2 }
+  );
+  assert.equal(
+    locateComment(model([left, right]), file, { ...comment, filePath: "another.txt" }),
+    undefined
+  );
+  assert.equal(
+    locateComment(model([left, right]), file, {
+      ...comment,
+      context: { targetLine: { content: "changed", type: "context" } },
+    }),
+    undefined
+  );
+});
+
+test("recovers provider-rendered reviews only when the excerpt identifies every target", () => {
+  const text = [
+    "Please review.",
+    "Paseo review attachment (all)",
+    "CWD: /work",
+    "Base: main",
+    "",
+    "Comment 1: src/a.ts:old:2",
+    "First line",
+    "Second line",
+    "@@ -1,2 +1,2 @@",
+    "   1  1  same",
+    ">  2  - -old",
+    "",
+    "Comment 2: src/b.ts:new:1",
+    "Second comment",
+    "@@ -0,0 +1 @@",
+    ">  -  1 +  keep whitespace  ",
+  ].join("\n");
+  const parsed = readReviewText(text);
+  assert.equal(parsed.prompt, "Please review.");
+  assert.deepEqual(
+    parsed.reviews[0].comments.map((c) => [
+      c.filePath,
+      c.side,
+      c.body,
+      c.context.targetLine.content,
+    ]),
+    [
+      ["src/a.ts", "old", "First line\nSecond line", "old"],
+      ["src/b.ts", "new", "Second comment", "  keep whitespace  "],
+    ]
+  );
+  assert.equal(readReviewText(text + "\nThis is my own prose."), undefined);
+  assert.equal(readReviewText(text.replace(":old:2", ":old:3")), undefined);
 });

@@ -1,6 +1,6 @@
 {
   "name": "better-builtin-diff",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "type": "module",
   "private": true,
   "files": [
@@ -30,7 +30,7 @@
   "dependencies": {
     "@getpaseo/highlight": "0.18.2"
   },
-  "description": "Search diffs and expand surrounding code directly in Paseo’s built-in Changes panel.",
+  "description": "Search and expand Paseo’s built-in diff, and jump to commented lines from chat.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/zhou13/better-builtin-diff.git"

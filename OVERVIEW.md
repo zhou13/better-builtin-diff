@@ -1,6 +1,6 @@
 # Better Built-in Diff
 
-Search a diff and expand its surrounding code directly in Paseo’s built-in Changes panel on desktop and web. The daemon host needs Git and npm.
+Search a diff, expand surrounding code, and return to individual review comments in Paseo’s built-in Changes panel on desktop and web. The daemon host needs Git and npm.
 
 Click **↑ 30** or the adjacent `@@` header in Paseo’s Changes panel to show the preceding unchanged lines. Click **↓ 30** to show the lines following that hunk. Each click reveals up to 30 lines in the current layout. You can expand a gap from either end. When the header scrolls out of view, the down arrow also appears at the last expanded line. When only the down arrow is available, clicking the header expands downward. The plugin checks the end of the file when you request following context.
 
@@ -11,5 +11,9 @@ Search includes added, deleted, and visible context lines in the loaded comparis
 Expansion supports unified and split working diffs, including the Uncommitted, All, and branch comparisons. The plugin reads the corresponding Git and workspace versions on the Paseo host when you click. It verifies that the requested lines agree on both sides and sends the requested page to the viewer. Expansion supports regular text files up to 16 MiB per version. Closing the viewer or receiving a fresh diff can reset the expanded ranges.
 
 Expanded code uses Paseo’s syntax highlighter and the current theme. For files larger than 768 KiB, coloring uses a window of surrounding source. A multiline construct that starts before that window can lose its color.
+
+The composer and sent messages show one card per line comment. Each card shows the file, line number, and a one-line preview of the comment. Hover or keyboard-focus it for the full text. Click to open Changes and highlight the original line on its side of the diff. If the original code is no longer visible in that comparison, the card still shows the comment.
+
+The plugin reads native review attachments and recognizes the review text Paseo includes in provider history. It saves sent comment text, locations, and target lines in this browser profile so cards survive reloads when a provider returns only the prompt. Clearing site data removes this fallback. Older messages can show cards when their history contains the review.
 
 The desktop and browser plugin uses the renderer and checkout cache from Paseo 0.18.2. A future change to either can require a plugin update.

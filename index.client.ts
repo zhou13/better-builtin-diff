@@ -1,5 +1,6 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
+import { installBranchCopy } from "./client/branch-copy";
 import { installExpansion } from "./client/expand";
 import { installReviewCards } from "./client/review-cards";
 import { installDiffFind } from "./client/web";
@@ -19,9 +20,11 @@ export default function contribute(client: PluginClientContext) {
       return;
     }
     if (stopped) return;
+    const stopBranchCopy = installBranchCopy(serverId);
     const stopExpansion = installExpansion(client, serverId);
     const stopReviews = installReviewCards(serverId);
     stopHost = () => {
+      stopBranchCopy();
       stopReviews();
       stopExpansion();
     };

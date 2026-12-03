@@ -12,7 +12,7 @@ Expansion supports unified and split working diffs, including the Uncommitted, A
 
 Expanded code uses Paseo’s syntax highlighter and the current theme. For files larger than 768 KiB, coloring uses a window of surrounding source. A multiline construct that starts before that window can lose its color.
 
-The composer and sent messages show one card per line comment. Each card shows the file, line number, and a one-line preview of the comment. Hover or keyboard-focus it for the full text. Click to open Changes and highlight the original line on its side of the diff. If the original code is no longer visible in that comparison, the card still shows the comment.
+The composer and sent messages show one card per line comment. Each card shows the file, line number, and a one-line preview of the comment. Hover or keyboard-focus it for the full text. Click to open Changes and highlight the original line on its side of the diff. Each draft card has a **×** button that deletes its comment from the composer and the diff. If the original code is no longer visible in that comparison, the card still shows the comment.
 
 The plugin reads native review attachments and recognizes the review text Paseo includes in provider history. It saves sent comment text, locations, and target lines in this browser profile so cards survive reloads when a provider returns only the prompt. Clearing site data removes this fallback. Older messages can show cards when their history contains the review.
 

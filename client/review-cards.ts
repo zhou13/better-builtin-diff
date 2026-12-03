@@ -1,5 +1,6 @@
 import { field } from "./diff";
-import { ownerProps, reviewPane, sentFrames } from "./review-bridge";
+import { ownerProps, reviewDraft, reviewPane, sentFrames } from "./review-bridge";
+import { draftRemovals } from "./review-draft";
 import { reviewHistory } from "./review-history";
 import { reviewNavigation } from "./review-navigation";
 import { readReviewText, reviewSchema, type Review, type ReviewComment } from "./review-target";
@@ -13,7 +14,10 @@ const css = `
 .bbd-review-card:hover,.bbd-review-card:focus-visible { outline:2px solid var(--colors-foreground,CanvasText); outline-offset:-2px }
 .bbd-review-card strong,.bbd-review-card span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .bbd-review-card span { color:var(--colors-foreground-muted,GrayText) }
-.bbd-review-remove { align-self:flex-start; border:0; border-radius:4px; background:transparent; color:var(--colors-foreground-muted,GrayText); padding:4px; font:inherit; cursor:pointer }
+.bbd-review-draft-card { position:relative; display:flex; min-width:0; max-width:100% }
+.bbd-review-draft-card .bbd-review-card { padding-inline-end:32px }
+.bbd-review-remove { position:absolute; inset-inline-end:3px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:4px; background:transparent; color:var(--colors-foreground-muted,GrayText); font:16px/1 system-ui,sans-serif; cursor:pointer }
+.bbd-review-remove:hover,.bbd-review-remove:focus-visible { background:var(--colors-border-accent,ButtonFace); color:var(--colors-foreground,CanvasText) }
 .bbd-review-popover { position:fixed; z-index:2147483646; box-sizing:border-box; width:max-content; max-width:min(420px,calc(100vw - 16px)); max-height:min(45vh,420px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:9px 12px; border:1px solid var(--colors-border-accent,GrayText); border-radius:7px; background:var(--colors-surface1,Canvas); color:var(--colors-foreground,CanvasText); box-shadow:0 3px 16px #0003; font:13px/1.45 system-ui,sans-serif }
 .bbd-review-popover strong { display:block; margin-bottom:4px }
 .bbd-review-line { position:absolute; box-sizing:border-box; z-index:2; pointer-events:none; background:rgba(65,145,255,.18); box-shadow:inset 3px 0 #488bff,inset 0 0 0 1px rgba(70,138,255,.8) }
@@ -81,7 +85,7 @@ export function installReviewCards(serverId: string) {
     popover.style.left =
       Math.max(8, Math.min(rect.left, innerWidth - popover.offsetWidth - 8)) + "px";
   }
-  const navigation = reviewNavigation((message) => {
+  function report(message: string) {
     hide();
     popover.setAttribute("role", "status");
     popover.textContent = message;
@@ -89,7 +93,8 @@ export function installReviewCards(serverId: string) {
     popover.style.left = "12px";
     document.body.append(popover);
     dismiss = window.setTimeout(hide, 4500);
-  });
+  }
+  const navigation = reviewNavigation(report);
 
   function unmount(original: HTMLElement) {
     const previous = mounted.get(original);
@@ -99,10 +104,10 @@ export function installReviewCards(serverId: string) {
     mounted.delete(original);
   }
 
-  function mount(frame: HTMLElement, raw: unknown, draft: boolean) {
-    const original = draft ? frame.parentElement : frame;
+  function mount(frame: HTMLElement, raw: unknown, draftKey?: string) {
+    const original = draftKey ? frame.parentElement : frame;
     if (!original) return;
-    const disabled = draft && frame.getAttribute("aria-disabled") === "true";
+    const disabled = !!draftKey && frame.getAttribute("aria-disabled") === "true";
     const previous = mounted.get(original);
     if (previous?.attachment === raw && previous?.disabled === disabled) return;
     const pane = reviewPane(frame.closest<HTMLElement>(SENT) ?? frame);
@@ -117,7 +122,9 @@ export function installReviewCards(serverId: string) {
     group.setAttribute("role", "group");
     group.setAttribute("aria-label", "Review comments");
     const review: Review = parsed.data;
-    for (const comment of review.comments) {
+    const draft = draftKey ? reviewDraft(frame, draftKey) : undefined;
+    const removals = draft ? draftRemovals(draft, review.comments) : [];
+    for (const [index, comment] of review.comments.entries()) {
       const button = document.createElement("button");
       button.className = "bbd-review-card";
       button.type = "button";
@@ -137,18 +144,27 @@ export function installReviewCards(serverId: string) {
         hide();
         navigation.reveal(pane, review, comment);
       };
-      group.append(button);
-    }
-    const remove = draft ? frame.nextElementSibling : null;
-    if (remove instanceof HTMLElement) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "bbd-review-remove";
-      button.disabled = disabled;
-      button.textContent = "×";
-      button.title = button.ariaLabel = remove.getAttribute("aria-label") || "Remove review";
-      button.onclick = () => remove.click();
-      group.append(button);
+      if (!draftKey) {
+        group.append(button);
+        continue;
+      }
+      const card = document.createElement("div");
+      card.className = "bbd-review-draft-card";
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "bbd-review-remove";
+      remove.disabled = disabled;
+      remove.textContent = "×";
+      remove.title = "Delete comment on " + location(comment, true);
+      remove.setAttribute("aria-label", remove.title + " — " + comment.body);
+      remove.onclick = (event) => {
+        event.stopPropagation();
+        hide();
+        if (!removals[index]?.())
+          report("This comment could not be removed. Check its current draft in Changes.");
+      };
+      card.append(button, remove);
+      group.append(card);
     }
     original.after(group);
     original.setAttribute("data-bbd-review-original", "");
@@ -199,7 +215,7 @@ export function installReviewCards(serverId: string) {
         }
         attachments.forEach((item, index) => {
           const frame = frames.get("review:" + index);
-          if (frame && field(item, "type") === "review") mount(frame, item, false);
+          if (frame && field(item, "type") === "review") mount(frame, item);
         });
       } else {
         if (state.message !== body) {
@@ -241,7 +257,7 @@ export function installReviewCards(serverId: string) {
             else message.prepend(original);
             state.placeholders[i] = original;
           }
-          mount(original, review, false);
+          mount(original, review);
         });
       }
       return;
@@ -256,8 +272,9 @@ export function installReviewCards(serverId: string) {
     drafts.add(element);
     for (const props of ownerProps(element)) {
       const attachment = field(props, "attachment");
-      if (field(attachment, "kind") === "review") {
-        mount(element, field(attachment, "attachment"), true);
+      const key = field(attachment, "reviewDraftKey");
+      if (field(attachment, "kind") === "review" && typeof key === "string" && key) {
+        mount(element, field(attachment, "attachment"), key);
         return;
       }
     }

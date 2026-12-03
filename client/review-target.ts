@@ -9,6 +9,10 @@ const commentSchema = z.object({
     targetLine: z.object({ type: z.enum(["add", "remove", "context"]), content: z.string() }),
   }),
 });
+export const draftCommentsSchema = commentSchema
+  .omit({ context: true })
+  .extend({ id: z.string() })
+  .array();
 export const reviewSchema = z.object({
   type: z.literal("review"),
   cwd: z.string(),

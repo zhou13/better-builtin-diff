@@ -1,4 +1,5 @@
 import { field } from "./diff";
+import { draftCommentsSchema } from "./review-target";
 
 // Paseo 0.18.2 keeps attachment data and workspace navigation on the React owners of each pill.
 export function currentFiber(element: HTMLElement) {
@@ -60,4 +61,57 @@ export function sentFrames(message: HTMLElement) {
   }
   visit(field(currentFiber(message), "child"));
   return frames;
+}
+
+function closeCommentEditors(id: string) {
+  const editors = document.querySelectorAll<HTMLElement>(
+    '[data-testid="inline-review-editor"],[data-testid="review-comment-sheet"]'
+  );
+  for (const editor of editors) {
+    for (const props of ownerProps(editor)) {
+      const actions = field(props, "reviewActions");
+      const editing = field(props, "editor") ?? field(actions, "editor");
+      const cancel = field(actions, "onCancelEditor");
+      if (field(editing, "commentId") === id && typeof cancel === "function") {
+        cancel();
+        break;
+      }
+    }
+  }
+}
+
+export function reviewDraft(frame: HTMLElement, key: string) {
+  // The composer subscribes to the native review store with Zustand's [api, selector] hook.
+  for (let node = currentFiber(frame); node; node = field(node, "return")) {
+    for (let hook = field(node, "memoizedState"); hook; hook = field(hook, "next")) {
+      const memo = field(hook, "memoizedState");
+      if (!Array.isArray(memo) || typeof memo[0] !== "function") continue;
+      const deps = memo[1];
+      if (!Array.isArray(deps) || deps.length !== 2 || typeof deps[1] !== "function") continue;
+      const api = deps[0];
+      const getState = field(api, "getState");
+      if (
+        typeof getState !== "function" ||
+        typeof field(api, "subscribe") !== "function" ||
+        typeof field(api, "getInitialState") !== "function"
+      )
+        continue;
+      const state = getState();
+      const remove = field(state, "deleteComment");
+      if (
+        typeof remove !== "function" ||
+        typeof field(state, "clearReview") !== "function" ||
+        !Array.isArray(field(field(state, "drafts"), key))
+      )
+        continue;
+      return {
+        comments: () =>
+          draftCommentsSchema.safeParse(field(field(getState(), "drafts"), key)).data ?? [],
+        remove(id: string) {
+          closeCommentEditors(id);
+          remove({ key, id });
+        },
+      };
+    }
+  }
 }

@@ -14,9 +14,11 @@ const css = `
 .bbd-review-card:hover,.bbd-review-card:focus-visible { outline:2px solid var(--colors-foreground,CanvasText); outline-offset:-2px }
 .bbd-review-card strong,.bbd-review-card span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .bbd-review-card span { color:var(--colors-foreground-muted,GrayText) }
-.bbd-review-draft-card { position:relative; display:flex; min-width:0; max-width:100% }
-.bbd-review-draft-card .bbd-review-card { padding-inline-end:32px }
-.bbd-review-remove { position:absolute; inset-inline-end:3px; top:50%; transform:translateY(-50%); display:grid; place-items:center; width:24px; height:24px; padding:0; border:0; border-radius:4px; background:transparent; color:var(--colors-foreground-muted,GrayText); font:16px/1 system-ui,sans-serif; cursor:pointer }
+.bbd-review-draft-card { display:grid; grid-template-columns:minmax(0,max-content) 24px 1fr; grid-template-rows:auto auto; width:max-content; min-width:0; max-width:min(230px,100%,68vw) }
+.bbd-review-draft-card .bbd-review-card { grid-area:1 / 1 / 3 / -1; grid-template-columns:subgrid; grid-template-rows:subgrid; align-items:center; gap:0; width:100%; max-width:100%; padding:3px 8px 6px }
+.bbd-review-draft-card strong { grid-area:1 / 1 }
+.bbd-review-draft-card span { grid-area:2 / 1 / 3 / -1 }
+.bbd-review-remove { grid-area:1 / 2; align-self:end; z-index:1; display:grid; align-items:center; justify-items:start; box-sizing:border-box; width:24px; height:24px; padding:0 3px; border:0; border-radius:4px; background:transparent; color:var(--colors-foreground-muted,GrayText); font:16px/1 system-ui,sans-serif; cursor:pointer }
 .bbd-review-remove:hover,.bbd-review-remove:focus-visible { background:var(--colors-border-accent,ButtonFace); color:var(--colors-foreground,CanvasText) }
 .bbd-review-popover { position:fixed; z-index:2147483646; box-sizing:border-box; width:max-content; max-width:min(420px,calc(100vw - 16px)); max-height:min(45vh,420px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:9px 12px; border:1px solid var(--colors-border-accent,GrayText); border-radius:7px; background:var(--colors-surface1,Canvas); color:var(--colors-foreground,CanvasText); box-shadow:0 3px 16px #0003; font:13px/1.45 system-ui,sans-serif }
 .bbd-review-popover strong { display:block; margin-bottom:4px }

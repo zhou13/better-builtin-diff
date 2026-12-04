@@ -18,4 +18,6 @@ The composer and sent messages show one card per line comment. Each card shows t
 
 The plugin reads native review attachments and recognizes the review text Paseo includes in provider history. It saves sent comment text, locations, and target lines in this browser profile so cards survive reloads when a provider returns only the prompt. Clearing site data removes this fallback. Older messages can show cards when their history contains the review.
 
+In chat, consecutive Claude task notifications share one visible label. Each task keeps its native status icon and available details, with standalone timestamps aligned beside the titles.
+
 The desktop and browser plugin uses the renderer and checkout cache from Paseo 0.18.2. A future change to either can require a plugin update.

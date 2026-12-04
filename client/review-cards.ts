@@ -11,6 +11,9 @@ const css = `
 [data-bbd-review-original] { display:none !important }
 .bbd-review-cards { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; max-width:100%; position:relative; font:13px/1.3 system-ui,sans-serif }
 .bbd-review-card { box-sizing:border-box; display:grid; gap:2px; text-align:start; background:var(--colors-surface1,Canvas); color:var(--colors-foreground,CanvasText); border:1px solid var(--colors-border-accent,GrayText); border-radius:7px; padding:6px 10px; font:inherit; width:max-content; max-width:min(230px,100%,68vw); cursor:pointer }
+${SENT} > :first-child > :has(.bbd-review-cards) { max-width:100% }
+/* A percentage cap resolves too late for the bubble's intrinsic width calculation. */
+${SENT} .bbd-review-card { min-width:0; max-width:230px }
 .bbd-review-card:hover,.bbd-review-card:focus-visible { outline:2px solid var(--colors-foreground,CanvasText); outline-offset:-2px }
 .bbd-review-card strong,.bbd-review-card span { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .bbd-review-card span { color:var(--colors-foreground-muted,GrayText) }
@@ -239,6 +242,11 @@ export function installReviewCards(serverId: string) {
         }
         if (!reviews.length) return;
         const text = message.querySelector<HTMLElement>('[data-message-text="true"]');
+        // An image-only message has no text or trailing controls. Its bubble ends the content column.
+        const previewBody = text?.parentElement ?? message.querySelector<HTMLElement>(
+          ":scope > :first-child > :last-child:not([data-testid]) > :first-child > :first-child"
+        );
+        if (!previewBody) return;
         if (text && state.rendered && state.nativeText !== text) {
           state.nativeText?.removeAttribute("data-bbd-review-original");
           state.prompt?.remove();
@@ -255,8 +263,7 @@ export function installReviewCards(serverId: string) {
           let original = state.placeholders[i];
           if (!original?.isConnected) {
             original = document.createElement("span");
-            if (text) text.before(original);
-            else message.prepend(original);
+            previewBody.insertBefore(original, text);
             state.placeholders[i] = original;
           }
           mount(original, review);

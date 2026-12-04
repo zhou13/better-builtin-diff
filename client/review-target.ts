@@ -2,6 +2,7 @@ import { z } from "zod";
 
 const commentSchema = z.object({
   filePath: z.string(),
+  sourceFile: z.literal(true).optional(),
   side: z.enum(["old", "new"]),
   lineNumber: z.number().int().positive(),
   body: z.string(),
@@ -10,7 +11,7 @@ const commentSchema = z.object({
   }),
 });
 export const draftCommentsSchema = commentSchema
-  .omit({ context: true })
+  .omit({ context: true, sourceFile: true })
   .extend({ id: z.string() })
   .array();
 export const reviewSchema = z.object({

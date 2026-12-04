@@ -18,6 +18,8 @@ The composer and sent messages show one card per line comment. Each card shows t
 
 In a line comment, Shift+Enter inserts a new line. Enter saves the comment and focuses **Send feedback** when sending is available. Press Enter again to send all saved comments together. If multiple agent tabs can receive the review, Paseo opens its recipient picker.
 
+Ordinary text files also support line comments in the built-in Source view. Hover or tap the left gutter to comment on any line, including lines outside a Git diff. The plugin attaches the displayed source line, path, line number, and comment to the selected agent’s composer. Shift+Enter inserts a newline. Enter saves the comment, and a second Enter sends that agent’s saved file comments as one message. The chat composer can include file comments, diff comments, and other attachments in the same message. File comment cards open the recorded line number in Source.
+
 The plugin reads native review attachments and recognizes the review text Paseo includes in provider history. It saves sent comment text, locations, and target lines in this browser profile so cards survive reloads when a provider returns only the prompt. Clearing site data removes this fallback. Older messages can show cards when their history contains the review.
 
 In chat, consecutive Claude task notifications share one visible label. Each task keeps its native status icon and available details, with standalone timestamps aligned beside the titles.

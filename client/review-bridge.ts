@@ -35,6 +35,9 @@ export function reviewPane(element: HTMLElement) {
         openFile(path: string, request: number) {
           open({ kind: "working_diff", focusPath: path, focusRequestId: request }, "diffs");
         },
+        openSource(path: string, line: number) {
+          open({ kind: "file", path, lineStart: line, lineEnd: line }, "diffFiles");
+        },
         target: field(value, "target"),
       };
     }
@@ -46,7 +49,7 @@ export function sentFrames(message: HTMLElement) {
   function visit(node: unknown) {
     for (; node; node = field(node, "sibling")) {
       const key = field(node, "key");
-      if (typeof key === "string" && key.startsWith("review:")) {
+      if (typeof key === "string" && (key.startsWith("review:") || key.startsWith("text:"))) {
         for (let child: unknown = node; child; child = field(child, "child")) {
           const element = field(child, "stateNode");
           if (element instanceof HTMLElement && message.contains(element)) {
@@ -80,8 +83,8 @@ function closeCommentEditors(id: string) {
   }
 }
 
-export function reviewDraft(frame: HTMLElement, key: string) {
-  // The composer subscribes to the native review store with Zustand's [api, selector] hook.
+// Paseo subscribes to Zustand stores with a hook whose dependencies are [api, selector].
+function* ownerStores(frame: HTMLElement) {
   for (let node = currentFiber(frame); node; node = field(node, "return")) {
     for (let hook = field(node, "memoizedState"); hook; hook = field(hook, "next")) {
       const memo = field(hook, "memoizedState");
@@ -96,22 +99,43 @@ export function reviewDraft(frame: HTMLElement, key: string) {
         typeof field(api, "getInitialState") !== "function"
       )
         continue;
-      const state = getState();
-      const remove = field(state, "deleteComment");
-      if (
-        typeof remove !== "function" ||
-        typeof field(state, "clearReview") !== "function" ||
-        !Array.isArray(field(field(state, "drafts"), key))
-      )
-        continue;
-      return {
-        comments: () =>
-          draftCommentsSchema.safeParse(field(field(getState(), "drafts"), key)).data ?? [],
-        remove(id: string) {
-          closeCommentEditors(id);
-          remove({ key, id });
-        },
-      };
+      yield getState;
     }
+  }
+}
+
+export function openAgentIds(frame: HTMLElement, workspaceKey: string): string[] {
+  for (const getState of ownerStores(frame)) {
+    const getTabs = field(getState(), "getWorkspaceTabs");
+    if (typeof getTabs !== "function") continue;
+    const tabs: unknown = getTabs(workspaceKey);
+    if (!Array.isArray(tabs)) continue;
+    return Array.from(new Set(tabs.flatMap((tab) => {
+      const target = field(tab, "target");
+      const id = field(target, "agentId");
+      return field(target, "kind") === "agent" && typeof id === "string" ? [id] : [];
+    })));
+  }
+  return [];
+}
+
+export function reviewDraft(frame: HTMLElement, key: string) {
+  for (const getState of ownerStores(frame)) {
+    const state = getState();
+    const remove = field(state, "deleteComment");
+    if (
+      typeof remove !== "function" ||
+      typeof field(state, "clearReview") !== "function" ||
+      !Array.isArray(field(field(state, "drafts"), key))
+    )
+      continue;
+    return {
+      comments: () =>
+        draftCommentsSchema.safeParse(field(field(getState(), "drafts"), key)).data ?? [],
+      remove(id: string) {
+        closeCommentEditors(id);
+        remove({ key, id });
+      },
+    };
   }
 }

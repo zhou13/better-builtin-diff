@@ -1,11 +1,14 @@
+import { fileCommentReview } from "./file-comment-review";
 import { field } from "./diff";
 import { ownerProps, reviewDraft, reviewPane, sentFrames } from "./review-bridge";
 import { draftRemovals } from "./review-draft";
-import { reviewHistory } from "./review-history";
+import type { reviewHistory } from "./review-history";
 import { reviewNavigation } from "./review-navigation";
+import { SOURCE } from "./source-lines";
 import { readReviewText, reviewSchema, type Review, type ReviewComment } from "./review-target";
 
 const DRAFT = '[data-testid="composer-review-attachment-pill"]';
+const FILE_DRAFT = '[data-testid="composer-plugin-resource-attachment-pill"]';
 const SENT = '[data-testid="user-message"]';
 const css = `
 [data-bbd-review-original] { display:none !important }
@@ -33,7 +36,7 @@ function location(comment: ReviewComment, full: boolean) {
   return path + ":" + comment.lineNumber + (comment.side === "old" ? " (old)" : "");
 }
 
-export function installReviewCards(serverId: string) {
+export function installReviewCards(serverId: string, history: ReturnType<typeof reviewHistory>, refreshFileFeedback: () => void) {
   const style = document.createElement("style");
   style.textContent = css;
   document.head.append(style);
@@ -41,7 +44,6 @@ export function installReviewCards(serverId: string) {
     HTMLElement,
     { group: HTMLElement; attachment: unknown; disabled: boolean }
   >();
-  const history = reviewHistory();
   interface SentState {
     key: string;
     attachments?: unknown;
@@ -109,10 +111,11 @@ export function installReviewCards(serverId: string) {
     mounted.delete(original);
   }
 
-  function mount(frame: HTMLElement, raw: unknown, draftKey?: string) {
-    const original = draftKey ? frame.parentElement : frame;
+  function mount(frame: HTMLElement, raw: unknown, draftKey?: string, removeFileComment?: () => void) {
+    const isDraft = Boolean(draftKey || removeFileComment);
+    const original = isDraft ? frame.parentElement : frame;
     if (!original) return;
-    const disabled = !!draftKey && frame.getAttribute("aria-disabled") === "true";
+    const disabled = isDraft && frame.getAttribute("aria-disabled") === "true";
     const previous = mounted.get(original);
     if (previous?.attachment === raw && previous?.disabled === disabled) return;
     const pane = reviewPane(frame.closest<HTMLElement>(SENT) ?? frame);
@@ -149,7 +152,7 @@ export function installReviewCards(serverId: string) {
         hide();
         navigation.reveal(pane, review, comment);
       };
-      if (!draftKey) {
+      if (!isDraft) {
         group.append(button);
         continue;
       }
@@ -165,7 +168,8 @@ export function installReviewCards(serverId: string) {
       remove.onclick = (event) => {
         event.stopPropagation();
         hide();
-        if (!removals[index]?.())
+        if (removeFileComment) removeFileComment();
+        else if (!removals[index]?.())
           report("This comment could not be removed. Check its current draft in Changes.");
       };
       card.append(button, remove);
@@ -206,21 +210,23 @@ export function installReviewCards(serverId: string) {
       const attachments = field(props, "attachments");
       if (
         Array.isArray(attachments) &&
-        attachments.some((item) => field(item, "type") === "review")
+        attachments.some((item) => field(item, "type") === "review" || fileCommentReview(field(item, "externalResource")))
       ) {
         clearSaved(state);
         const frames = sentFrames(message);
         if (state.attachments !== attachments) {
           state.attachments = attachments;
           state.saved = attachments.flatMap((item) => {
-            const review = reviewSchema.safeParse(item).data;
+            const review = fileCommentReview(field(item, "externalResource")) ?? reviewSchema.safeParse(item).data;
             return review ? [review] : [];
           });
           if (state.saved.length) void history.save(key, state.saved);
         }
         attachments.forEach((item, index) => {
-          const frame = frames.get("review:" + index);
-          if (frame && field(item, "type") === "review") mount(frame, item);
+          const type = field(item, "type");
+          const frame = frames.get(type + ":" + index);
+          const review = type === "review" ? item : fileCommentReview(field(item, "externalResource"));
+          if (frame && review) mount(frame, review);
         });
       } else {
         if (state.message !== body) {
@@ -274,13 +280,25 @@ export function installReviewCards(serverId: string) {
   }
 
   function inspect(element: HTMLElement) {
-    if (!element.matches(DRAFT)) {
+    if (element.matches(SOURCE)) {
+      if (reviewPane(element)?.serverId === serverId) element.dataset.bbdFileSource = serverId;
+      return;
+    }
+    if (element.matches(SENT)) {
       inspectMessage(element);
       return;
     }
     drafts.add(element);
     for (const props of ownerProps(element)) {
       const attachment = field(props, "attachment");
+      const file = fileCommentReview(field(attachment, "item"));
+      if (file) {
+        mount(element, file, undefined, () => {
+          const remove = element.nextElementSibling;
+          if (remove instanceof HTMLElement) remove.click();
+        });
+        return;
+      }
       const key = field(attachment, "reviewDraftKey");
       if (field(attachment, "kind") === "review" && typeof key === "string" && key) {
         mount(element, field(attachment, "attachment"), key);
@@ -290,7 +308,7 @@ export function installReviewCards(serverId: string) {
     if (element.parentElement && mounted.has(element.parentElement)) unmount(element.parentElement);
   }
 
-  const selector = DRAFT + "," + SENT;
+  const selector = [DRAFT, FILE_DRAFT, SENT, SOURCE].join(",");
   function scan(element: HTMLElement) {
     if (element.matches(selector)) inspect(element);
     element.querySelectorAll<HTMLElement>(selector).forEach(inspect);
@@ -311,7 +329,13 @@ export function installReviewCards(serverId: string) {
       }
     }
     for (const message of messages) inspect(message);
-    for (const original of mounted.keys()) if (!original.isConnected) unmount(original);
+    let removedFileDraft = false;
+    for (const original of mounted.keys()) {
+      if (original.isConnected) continue;
+      if (original.querySelector(FILE_DRAFT)) removedFileDraft = true;
+      unmount(original);
+    }
+    if (removedFileDraft) refreshFileFeedback();
     for (const draft of drafts) if (!draft.isConnected) drafts.delete(draft);
     for (const [message, state] of sent)
       if (!message.isConnected) {
@@ -338,7 +362,6 @@ export function installReviewCards(serverId: string) {
     for (const original of mounted.keys()) unmount(original);
     for (const state of sent.values()) clearSaved(state);
     sent.clear();
-    history.close();
     style.remove();
   };
 }

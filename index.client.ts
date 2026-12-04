@@ -3,12 +3,17 @@ import { Platform } from "react-native";
 import { installBranchCopy } from "./client/branch-copy";
 import { installExpansion } from "./client/expand";
 import { installReviewCards } from "./client/review-cards";
+import { reviewHistory } from "./client/review-history";
 import { installReviewKeys } from "./client/review-keys";
+import { fileFeedback } from "./client/file-feedback";
+import { installFileComments } from "./client/file-comments";
+import { fileComments } from "./shared/file-comments";
 import { installTaskNotifications } from "./client/task-notifications";
 import { installDiffFind } from "./client/web";
 
 export default function contribute(client: PluginClientContext) {
   if (Platform.OS !== "web") return () => {};
+  const stopAttachmentSource = client.addAttachmentSource(fileComments);
   const find = installDiffFind();
   let stopped = false;
   let retry = 0;
@@ -24,14 +29,19 @@ export default function contribute(client: PluginClientContext) {
     if (stopped) return;
     const stopBranchCopy = installBranchCopy(serverId);
     const stopExpansion = installExpansion(client, serverId);
-    const stopReviews = installReviewCards(serverId);
+    const history = reviewHistory();
+    const feedback = fileFeedback(client, serverId, history);
+    const stopReviews = installReviewCards(serverId, history, feedback.refresh);
     const stopReviewKeys = installReviewKeys(serverId);
+    const stopFiles = installFileComments(client, serverId, feedback);
     const stopNotifications = installTaskNotifications(serverId);
     stopHost = () => {
+      stopFiles();
       stopReviewKeys();
       stopNotifications();
       stopBranchCopy();
       stopReviews();
+      history.close();
       stopExpansion();
     };
   }
@@ -48,6 +58,7 @@ export default function contribute(client: PluginClientContext) {
     stopped = true;
     clearTimeout(retry);
     stopHost?.();
+    stopAttachmentSource();
     find.dispose();
   };
 }

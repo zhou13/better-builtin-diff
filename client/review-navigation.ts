@@ -2,6 +2,7 @@ import { checkoutCache } from "./checkout";
 import { field, locateComment, readLayout } from "./diff";
 import { ownerProps, reviewPane } from "./review-bridge";
 import type { Review, ReviewComment } from "./review-target";
+import { SOURCE, renderedSourceLine } from "./source-lines";
 import { bindSurface, ROOT, SCROLL, visible } from "./surface";
 
 function selectComparison(panel: HTMLElement, review: Review) {
@@ -23,8 +24,10 @@ function selectComparison(panel: HTMLElement, review: Review) {
 export function reviewNavigation(report: (message: string) => void) {
   let timer = 0;
   let marker: HTMLElement | undefined;
+  let flash: Animation | undefined;
   function clear() {
     clearTimeout(timer);
+    flash?.cancel();
     marker?.remove();
     marker = undefined;
   }
@@ -35,6 +38,27 @@ export function reviewNavigation(report: (message: string) => void) {
     comment: ReviewComment
   ) {
     clear();
+    if (comment.sourceFile) {
+      pane.openSource(comment.filePath, comment.lineNumber);
+      const until = performance.now() + 6000;
+      const highlight = () => {
+        for (const host of document.querySelectorAll<HTMLElement>(SOURCE)) {
+          if (!visible(host)) continue;
+          const destination = reviewPane(host);
+          if (destination?.serverId !== pane.serverId || destination.workspaceId !== pane.workspaceId ||
+              field(destination.target, "path") !== comment.filePath ||
+              field(destination.target, "lineStart") !== comment.lineNumber) continue;
+          const line = renderedSourceLine(host, comment.lineNumber);
+          if (line) {
+            flash = line.animate([{ backgroundColor: "rgba(235, 175, 52, .38)" }, { backgroundColor: "transparent" }], 2400);
+            return;
+          }
+        }
+        if (performance.now() < until) timer = window.setTimeout(highlight, 75);
+      };
+      timer = window.setTimeout(highlight, 0);
+      return;
+    }
     const request = Date.now();
     pane.openFile(comment.filePath, request);
     const deadline = performance.now() + 6000;

@@ -18,5 +18,6 @@ paseo plugin add git:zhou13/better-builtin-diff
 - Click inside Changes and press **Cmd+F** (macOS) or **Ctrl+F** (Windows/Linux). Type to highlight a match. **Enter** and **Shift+Enter** move between matches. **Escape** closes the search.
 - Click **↓** on a `@@` header to show up to 30 hidden lines immediately after the preceding hunk, or **↑** to show the lines immediately before the following hunk. Use **↓** on the last hunk’s final context line to expand toward the end of the file. Newly revealed lines retain syntax highlighting and become searchable.
 - Add line comments using the **+** in the Changes gutter. Each comment gets a card in the composer and in the sent message. Hover or focus a card to read the full comment. Click it to open the file and highlight the original line. Before sending, use **×** on a card to delete that comment from both the composer and Changes.
+- While writing a line comment, press **Shift+Enter** for a new line. Press **Enter** to save the comment, then **Enter** again to send all saved comments together. If several agent tabs are eligible, choose the recipient in Paseo’s picker.
 
 The plugin relies on the built-in viewer layout used by Paseo 0.18.2. See the [plugin overview](OVERVIEW.md) for supported comparisons and limits.

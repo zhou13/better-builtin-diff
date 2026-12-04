@@ -16,6 +16,8 @@ Expanded code uses Paseo’s syntax highlighter and the current theme. For files
 
 The composer and sent messages show one card per line comment. Each card shows the file, line number, and a one-line preview of the comment. Hover or keyboard-focus it for the full text. Click to open Changes and highlight the original line on its side of the diff. Each draft card has a **×** button that deletes its comment from the composer and the diff. If the original code is no longer visible in that comparison, the card still shows the comment.
 
+In a line comment, Shift+Enter inserts a new line. Enter saves the comment and focuses **Send feedback** when sending is available. Press Enter again to send all saved comments together. If multiple agent tabs can receive the review, Paseo opens its recipient picker.
+
 The plugin reads native review attachments and recognizes the review text Paseo includes in provider history. It saves sent comment text, locations, and target lines in this browser profile so cards survive reloads when a provider returns only the prompt. Clearing site data removes this fallback. Older messages can show cards when their history contains the review.
 
 In chat, consecutive Claude task notifications share one visible label. Each task keeps its native status icon and available details, with standalone timestamps aligned beside the titles.

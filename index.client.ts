@@ -3,6 +3,7 @@ import { Platform } from "react-native";
 import { installBranchCopy } from "./client/branch-copy";
 import { installExpansion } from "./client/expand";
 import { installReviewCards } from "./client/review-cards";
+import { installReviewKeys } from "./client/review-keys";
 import { installTaskNotifications } from "./client/task-notifications";
 import { installDiffFind } from "./client/web";
 
@@ -24,8 +25,10 @@ export default function contribute(client: PluginClientContext) {
     const stopBranchCopy = installBranchCopy(serverId);
     const stopExpansion = installExpansion(client, serverId);
     const stopReviews = installReviewCards(serverId);
+    const stopReviewKeys = installReviewKeys(serverId);
     const stopNotifications = installTaskNotifications(serverId);
     stopHost = () => {
+      stopReviewKeys();
       stopNotifications();
       stopBranchCopy();
       stopReviews();

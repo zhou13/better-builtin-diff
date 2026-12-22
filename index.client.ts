@@ -2,6 +2,7 @@ import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
 import { installBranchCopy } from "./client/branch-copy";
 import { installExpansion } from "./client/expand";
+import { installMovedFiles } from "./client/moved-files";
 import { installReviewCards } from "./client/review-cards";
 import { reviewHistory } from "./client/review-history";
 import { installReviewKeys } from "./client/review-keys";
@@ -28,6 +29,7 @@ export default function contribute(client: PluginClientContext) {
     }
     if (stopped) return;
     const stopBranchCopy = installBranchCopy(serverId);
+    const stopMovedFiles = installMovedFiles(serverId);
     const stopExpansion = installExpansion(client, serverId);
     const history = reviewHistory();
     const feedback = fileFeedback(client, serverId, history);
@@ -40,6 +42,7 @@ export default function contribute(client: PluginClientContext) {
       stopReviewKeys();
       stopNotifications();
       stopBranchCopy();
+      stopMovedFiles();
       stopReviews();
       history.close();
       stopExpansion();

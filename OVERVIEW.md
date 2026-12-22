@@ -4,6 +4,8 @@ Search a diff, expand surrounding code, and return to individual review comments
 
 Click the copy icon beside the current branch in Changes to copy its full name to the clipboard. A checkmark confirms the copy.
 
+When Git reports a move, the Changes file tree shows the old and new directories beneath the filename. If the filename also changed, the row shows both full paths. The arrow points to the destination, and `./` identifies the repository root. Clicking either path opens the file’s diff.
+
 Each `@@` header controls the hidden lines immediately above it. Click **↑** or the adjacent header to reveal up to 30 lines immediately before the hunk. Between two hunks, click **↓** on the same header to reveal lines immediately after the preceding hunk. Both arrows disappear when the gap closes. At the end of the diff, click **↓** on the final context line to reveal more of the file. The plugin checks the end of the file when you request following context.
 
 Click inside the diff and press Cmd+F on macOS or Ctrl+F on Windows and Linux. You can also open the diff and choose **Find in Changes** in the Command Center. Type literal text to jump to the first match. Enter and Shift+Enter move forward and backward. Escape closes the search.

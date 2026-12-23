@@ -4,6 +4,33 @@ export type FileDiff = ParsedDiffFile;
 export type Direction = "up" | "down";
 type Hunk = FileDiff["hunks"][number];
 
+export function samePatch(a: FileDiff, b: FileDiff) {
+  return (
+    a === b ||
+    (a.path === b.path &&
+      a.oldPath === b.oldPath &&
+      a.status === b.status &&
+      a.isNew === b.isNew &&
+      a.isDeleted === b.isDeleted &&
+      a.hunks.length === b.hunks.length &&
+      a.hunks.every((h, i) => {
+        const other = b.hunks[i];
+        return (
+          h === other ||
+          (h.oldStart === other.oldStart &&
+            h.newStart === other.newStart &&
+            h.oldCount === other.oldCount &&
+            h.newCount === other.newCount &&
+            h.lines.length === other.lines.length &&
+            h.lines.every(
+              (line, j) =>
+                line.type === other.lines[j].type && line.content === other.lines[j].content
+            ))
+        );
+      }))
+  );
+}
+
 function offset(start: number, count: number) {
   return count === 0 ? start : start - 1;
 }

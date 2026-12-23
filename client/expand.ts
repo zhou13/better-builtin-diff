@@ -1,7 +1,15 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { contextRpc, PAGE } from "../shared/context";
 import { checkoutCache, findCheckout, replaceFile } from "./checkout";
-import { contextRange, expand, gapActions, remaining, type Direction, type FileDiff } from "./context";
+import {
+  contextRange,
+  expand,
+  gapActions,
+  remaining,
+  samePatch,
+  type Direction,
+  type FileDiff,
+} from "./context";
 import { field, readLayout, type Layout } from "./diff";
 import { bindSurface, color, ROOT, SCROLL, visible } from "./surface";
 
@@ -45,11 +53,19 @@ function attach(
     { passive: false }
   );
   const sourceInfo = new WeakMap<FileDiff, { total: number; revision: string }>();
-  const replacements = new Map<FileDiff, { original: FileDiff; query: Checkout["query"] }>();
+  const replacements = new Map<
+    FileDiff,
+    {
+      original: FileDiff;
+      query: Checkout["query"];
+      verify: () => Promise<unknown>;
+      checking?: FileDiff;
+    }
+  >();
   const buttons = new Map<string, HTMLButtonElement>();
   let raw: unknown;
   let model: Layout | undefined;
-  let busy = false;
+  let loading: string | undefined;
   let disposed = false;
   let frame = 0;
   let alertTimer = 0;
@@ -63,6 +79,7 @@ function attach(
     background: color(surface.palette, "headerSurface", "Canvas"),
     color: color(surface.palette, "foreground", "CanvasText"),
     font: "13px system-ui",
+    zIndex: "1",
   });
   message.hidden = true;
   layer.append(message);
@@ -76,17 +93,22 @@ function attach(
   }
 
   async function click(checkout: Checkout, index: number, direction: Direction) {
-    if (busy || disposed) return;
+    if (loading || disposed) return;
     const { query, file, source, baseRef, ignoreWhitespace } = checkout;
-    if (!query.state.data?.files.includes(file)) return;
+    if (!query.state.data?.files.includes(file)) {
+      notify("The diff refreshed. Click the current gap to expand it.");
+      schedule();
+      return;
+    }
     const info = sourceInfo.get(file);
     const count = Math.min(PAGE, remaining(file, index, direction, info?.total));
     if (!count) return;
     const initialScroll = scroll.scrollTop;
-    busy = true;
+    loading = JSON.stringify([file.path, index, direction]);
+    message.hidden = true;
     render();
     try {
-      const result = await client.rpc(contextRpc, {
+      const request = {
         workspaceId,
         path: file.path,
         oldPath: file.oldPath ?? file.path,
@@ -95,8 +117,9 @@ function attach(
         source,
         revision: info?.revision,
         ...contextRange(file.hunks[index], direction, count),
-      });
-      if (disposed || !root.isConnected || !query.state.data?.files.includes(file)) return;
+      };
+      const result = await client.rpc(contextRpc, request);
+      if (disposed || !root.isConnected) return;
       if (result.lines.length < count && (direction === "up" || index + 1 < file.hunks.length))
         throw new Error("File changed. Retry after the diff refreshes.");
       const next = expand(file, index, direction, result.lines, result.tokens);
@@ -105,18 +128,55 @@ function attach(
         notify("End of file");
         return;
       }
-      if (replaceFile(cache, query, file, next)) {
-        const original = replacements.get(file)?.original ?? file;
+      const live = query.state.data?.files.find((candidate) => candidate.path === file.path);
+      if (live && samePatch(file, live) && replaceFile(cache, query, live, next)) {
+        const original = replacements.get(file)?.original ?? live;
         replacements.delete(file);
-        replacements.set(next, { original, query });
-        if (direction === "down")
-          reveal = { file: next, index, first: file.hunks[index].lines.length, initialScroll };
+        replacements.set(next, {
+          original,
+          query,
+          verify: () => client.rpc(contextRpc, { ...request, revision: result.revision, count: 1 }),
+        });
+        const first = direction === "down" ? file.hunks[index].lines.length : 1;
+        reveal = { file: next, index, first, initialScroll };
+        notify(`Expanded lines ${request.start + 1}–${request.start + result.lines.length}`);
+      } else {
+        notify("The diff refreshed. Click the current gap to expand it.");
       }
     } catch (error) {
-      if (!disposed) notify(error instanceof Error ? error.message : "Could not load diff context.");
+      if (!disposed)
+        notify(error instanceof Error ? error.message : "Could not load diff context.");
     } finally {
-      busy = false;
+      loading = undefined;
       schedule();
+    }
+  }
+
+  function restoreExpandedFiles() {
+    for (const [expanded, saved] of replacements) {
+      const fresh = saved.query.state.data?.files.find((file) => file.path === expanded.path);
+      if (fresh === expanded || (fresh && saved.checking === fresh)) continue;
+      if (!fresh || !samePatch(saved.original, fresh)) {
+        replacements.delete(expanded);
+        continue;
+      }
+      // A checkout update may replace this file when only a different file changed.
+      saved.checking = fresh;
+      void saved.verify().then(
+        () => {
+          if (
+            !disposed &&
+            replacements.get(expanded) === saved &&
+            replaceFile(cache, saved.query, fresh, expanded)
+          ) {
+            saved.original = fresh;
+            saved.checking = undefined;
+          }
+        },
+        () => {
+          if (saved.checking === fresh) replacements.delete(expanded);
+        }
+      );
     }
   }
 
@@ -127,8 +187,7 @@ function attach(
     if (current !== raw) {
       raw = current;
       model = readLayout(current);
-      for (const [file, { query }] of replacements)
-        if (!query.state.data?.files.includes(file)) replacements.delete(file);
+      restoreExpandedFiles();
     }
     const live = new Set<string>();
     if (model) {
@@ -232,17 +291,19 @@ function attach(
           }
           const arrow = direction === "up" ? "↑" : "↓";
           const from = direction === "up" ? "up from the end" : "down from the start";
-          const title = `Expand ${Number.isFinite(available) ? "" : "up to "}${count} lines ${from} of the gap`;
+          const title = `Expand ${
+            Number.isFinite(available) ? "" : "up to "
+          }${count} lines ${from} of the gap`;
           button.setAttribute("aria-label", title);
           button.title = title;
-          const label = arrow + " " + count;
+          const label = loading === key ? arrow + " …" : arrow + " " + count;
           const badge = button.firstElementChild;
           if (badge && badge.textContent !== label) badge.textContent = label;
           button.style.top = y - top + "px";
           button.style.height = model.lineHeight + "px";
           button.style.left = header && action === actions[0] ? "0" : "auto";
           button.style.right = direction === "up" && actions.length === 2 ? "54px" : "4px";
-          button.disabled = busy;
+          button.disabled = loading !== undefined;
           button.onclick = () => void click(checkout, hunkIndex, direction);
         }
       }
@@ -275,7 +336,8 @@ function attach(
     resize.disconnect();
     scroll.removeEventListener("scroll", schedule);
     layer.remove();
-    for (const [file, { original, query }] of replacements) replaceFile(cache, query, file, original);
+    for (const [file, { original, query }] of replacements)
+      replaceFile(cache, query, file, original);
   };
 }
 

@@ -4,11 +4,11 @@ const chat = '[data-testid="agent-chat-scroll"]';
 const badge = '[data-testid="tool-call-badge"]';
 const footer = '[data-testid="turn-footer"]';
 const label = '[data-testid="turn-footer-timing-label"]';
-const control = ':is(button, [role="button"])';
+const control = ':is(button, [role="button"]):not([data-testid="assistant-fork-menu-trigger"])';
 const timing = `${footer}:has(${label}):not(:has(${control}))`;
 const rowId = ':is([data-history-row-id^="agent_tool_task_notification_"], [data-history-row-id^="agent_tool_turn:"][data-history-row-id*="/task_notification_"])';
 const notice = `${rowId}:has(> div > ${badge}:only-child)`;
-const badgeLabels = `${badge} > :first-child > :first-child > :nth-child(2)`;
+const badgeLabels = `:is(${badge} > :first-child > :first-child > :nth-child(2), ${badge} > :first-child > :first-child > :only-child > :nth-child(2))`;
 
 export function installTaskNotifications(serverId: string) {
   const scope = `[data-bbd-notices="${CSS.escape(serverId)}"]`;

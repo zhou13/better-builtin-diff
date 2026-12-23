@@ -253,9 +253,9 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
         }
         if (!reviews.length) return;
         const text = message.querySelector<HTMLElement>('[data-message-text="true"]');
-        // An image-only message has no text or trailing controls. Its bubble ends the content column.
+        // An attachment-only bubble either precedes the trailing controls or ends the content column.
         const previewBody = text?.parentElement ?? message.querySelector<HTMLElement>(
-          ":scope > :first-child > :last-child:not([data-testid]) > :first-child > :first-child"
+          ':scope > :first-child > :is(:has(+ [data-testid="user-message-trailing-row"]), :last-child:not([data-testid])) > :first-child > :first-child'
         );
         if (!previewBody) return;
         if (text && state.rendered && state.nativeText !== text) {

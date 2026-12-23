@@ -12,7 +12,7 @@ Click inside the diff and press Cmd+F on macOS or Ctrl+F on Windows and Linux. Y
 
 Search includes added, deleted, and visible context lines in the loaded comparison, including collapsed files and newly expanded context. It ignores case, wraps at either end, and navigates the first 10,000 occurrences. The active occurrence is highlighted directly over the code.
 
-Expansion supports unified and split working diffs, including the Uncommitted, All, and branch comparisons. The plugin reads the corresponding Git and workspace versions on the Paseo host when you click. It verifies that the requested lines agree on both sides and sends the requested page to the viewer. Expansion supports regular text files up to 16 MiB per version. Closing the viewer or receiving a fresh diff can reset the expanded ranges.
+Expansion supports unified and split working diffs, including the Uncommitted, All, and branch comparisons. The plugin reads the corresponding Git and workspace versions on the Paseo host when you click. It verifies that the requested lines agree on both sides and shows the line numbers that were revealed. Expansion supports regular text files up to 16 MiB per version. Expanded ranges survive a checkout refresh when the patch and both file versions still match. Closing the viewer resets them.
 
 Expanded code uses Paseo’s syntax highlighter and the current theme. For files larger than 768 KiB, coloring uses a window of surrounding source. A multiline construct that starts before that window can lose its color.
 

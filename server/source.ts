@@ -162,7 +162,11 @@ export async function readContext(directory: string, request: Request) {
   const before = await blob(repo, base, request.oldPath);
   const after =
     request.source === "HEAD" ? await blob(repo, "HEAD", request.path) : await worktreeBytes(target);
-  const revision = createHash("sha256").update(after).digest("hex");
+  const revision = createHash("sha256")
+    .update(String(before.length) + ":")
+    .update(before)
+    .update(after)
+    .digest("hex");
   const page = excerpt(after, request.start, request.count, request.anchorStart, request.anchor.length);
   const original = excerpt(before, request.oldStart, request.count);
   const normalize = (line: string) =>

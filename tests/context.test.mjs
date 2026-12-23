@@ -4,8 +4,29 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { contextRange, expand, gapActions, remaining } from "../client/context.ts";
+import { contextRange, expand, gapActions, remaining, samePatch } from "../client/context.ts";
 import { readContext } from "../server/source.ts";
+
+test("restoring expanded context requires the same file, hunk locations and changes", () => {
+  const file = {
+    path: "a.txt",
+    hunks: [
+      {
+        oldStart: 12,
+        newStart: 13,
+        oldCount: 1,
+        newCount: 1,
+        lines: [{ type: "context", content: "first" }],
+      },
+    ],
+  };
+  const fresh = structuredClone(file);
+  assert.equal(samePatch(file, fresh), true);
+  assert.equal(samePatch(file, { ...fresh, path: "b.txt" }), false);
+  assert.equal(samePatch(file, expand(fresh, 0, "down", ["extra"])), false);
+  fresh.hunks[0].lines[0].content = "other";
+  assert.equal(samePatch(file, fresh), false);
+});
 
 test("expansion from both sides of a gap meets without duplicating a line after an insertion", () => {
   const header = { type: "header", content: "@@ -1 +1 @@ function name" };
@@ -120,6 +141,10 @@ test("reads the selected Git comparison, validates both sides, and preserves bla
   const work = { ...request, baseRef: null, source: "worktree", anchor: ["worktree"] };
   const result = await readContext(dir, work);
   assert.equal(result.total, 3);
+  await assert.rejects(
+    readContext(dir, { ...work, baseRef: "refs/heads/main", revision: result.revision }),
+    /File changed/
+  );
   await writeFile(join(dir, path), "worktree\r\n\r\nstale");
   await assert.rejects(readContext(dir, work), /File changed/);
   await writeFile(join(dir, path), "worktree\r\n\r\nt a i l");

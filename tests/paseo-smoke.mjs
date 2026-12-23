@@ -167,7 +167,8 @@ async function checkDiff(page, chat) {
   await send.waitFor();
   assert.ok(await send.evaluate((button) => button === document.activeElement));
   await page.keyboard.press("Enter");
-  await send.waitFor({ state: "hidden" });
+  // The button changes its label while the submission is still in flight.
+  await page.getByTestId("app-toast").filter({ hasText: "Feedback sent to" }).waitFor();
   await page.goto(chat);
   const card = page
     .getByTestId("user-message")

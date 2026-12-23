@@ -1,9 +1,12 @@
 import { fileCommentReview } from "./file-comment-review";
 import { field } from "./diff";
-import { ownerProps, reviewDraft, reviewPane, sentFrames } from "./review-bridge";
+import { attachmentFrames, ownerProps, reviewDraft, reviewPane } from "./review-bridge";
+import { ATTACHMENT_LINE, COMPOSER_LINE, compactDrafts, compactReviewRows } from "./compact-reviews";
 import { draftRemovals } from "./review-draft";
 import type { reviewHistory } from "./review-history";
 import { reviewNavigation } from "./review-navigation";
+import { attachmentReviews, watchReviewSubmissions } from "./review-submissions";
+import { ROOT } from "./surface";
 import { SOURCE } from "./source-lines";
 import { readReviewText, reviewSchema, type Review, type ReviewComment } from "./review-target";
 
@@ -11,7 +14,8 @@ const DRAFT = '[data-testid="composer-review-attachment-pill"]';
 const FILE_DRAFT = '[data-testid="composer-plugin-resource-attachment-pill"]';
 const SENT = '[data-testid="user-message"]';
 const css = `
-[data-bbd-review-original] { display:none !important }
+[data-bbd-review-original],[data-bbd-only-reviews] { display:none !important }
+.bbd-compact-reviews { display:flex; flex-wrap:wrap; gap:5px; max-width:100%; min-width:0 }
 .bbd-review-cards { display:flex; flex-wrap:wrap; align-items:center; gap:5px; min-width:0; max-width:100%; position:relative; font:13px/1.3 system-ui,sans-serif }
 .bbd-review-card { box-sizing:border-box; display:grid; gap:2px; text-align:start; background:var(--colors-surface1,Canvas); color:var(--colors-foreground,CanvasText); border:1px solid var(--colors-border-accent,GrayText); border-radius:7px; padding:6px 10px; font:inherit; width:max-content; max-width:min(230px,100%,68vw); cursor:pointer }
 ${SENT} > :first-child > :has(.bbd-review-cards) { max-width:100% }
@@ -42,7 +46,7 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
   document.head.append(style);
   const mounted = new Map<
     HTMLElement,
-    { group: HTMLElement; attachment: unknown; disabled: boolean }
+    { group: HTMLElement; attachment: unknown; disabled: boolean; fileDraft: boolean }
   >();
   interface SentState {
     key: string;
@@ -56,6 +60,8 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
   }
   const sent = new Map<HTMLElement, SentState>();
   const drafts = new Set<HTMLElement>();
+  const compact = compactReviewRows();
+  const submissions = watchReviewSubmissions(serverId, history);
   const popover = document.createElement("div");
   popover.id = "bbd-review-preview-" + serverId;
   popover.className = "bbd-review-popover";
@@ -111,11 +117,12 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     mounted.delete(original);
   }
 
-  function mount(frame: HTMLElement, raw: unknown, draftKey?: string, removeFileComment?: () => void) {
+  function mount(frame: HTMLElement, raw: unknown, draftKey?: string, removeFileComment?: () => void, locked?: boolean) {
     const isDraft = Boolean(draftKey || removeFileComment);
-    const original = isDraft ? frame.parentElement : frame;
+    const line = frame.closest<HTMLElement>(ATTACHMENT_LINE);
+    const original = isDraft && !line ? frame.parentElement : frame;
     if (!original) return;
-    const disabled = isDraft && frame.getAttribute("aria-disabled") === "true";
+    const disabled = locked ?? (isDraft && frame.getAttribute("aria-disabled") === "true");
     const previous = mounted.get(original);
     if (previous?.attachment === raw && previous?.disabled === disabled) return;
     const pane = reviewPane(frame.closest<HTMLElement>(SENT) ?? frame);
@@ -175,9 +182,10 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
       card.append(button, remove);
       group.append(card);
     }
-    original.after(group);
+    if (line) compact.place(line, original, group);
+    else original.after(group);
     original.setAttribute("data-bbd-review-original", "");
-    mounted.set(original, { group, attachment: raw, disabled });
+    mounted.set(original, { group, attachment: raw, disabled, fileDraft: Boolean(removeFileComment) });
   }
 
   function clearSaved(state: SentState) {
@@ -213,13 +221,10 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
         attachments.some((item) => field(item, "type") === "review" || fileCommentReview(field(item, "externalResource")))
       ) {
         clearSaved(state);
-        const frames = sentFrames(message);
+        const frames = attachmentFrames(message);
         if (state.attachments !== attachments) {
           state.attachments = attachments;
-          state.saved = attachments.flatMap((item) => {
-            const review = fileCommentReview(field(item, "externalResource")) ?? reviewSchema.safeParse(item).data;
-            return review ? [review] : [];
-          });
+          state.saved = attachmentReviews(attachments);
           if (state.saved.length) void history.save(key, state.saved);
         }
         attachments.forEach((item, index) => {
@@ -280,6 +285,10 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
   }
 
   function inspect(element: HTMLElement) {
+    if (element.matches(ROOT)) {
+      if (reviewPane(element)?.serverId === serverId) submissions.observe(element);
+      return;
+    }
     if (element.matches(SOURCE)) {
       if (reviewPane(element)?.serverId === serverId) element.dataset.bbdFileSource = serverId;
       return;
@@ -288,6 +297,14 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
       inspectMessage(element);
       return;
     }
+    if (element.matches(COMPOSER_LINE)) {
+      drafts.add(element);
+      for (const draft of compactDrafts(element)) {
+        mount(draft.frame, draft.raw, draft.draftKey, draft.remove, draft.disabled);
+      }
+      return;
+    }
+    if (element.closest(ATTACHMENT_LINE)) return;
     drafts.add(element);
     for (const props of ownerProps(element)) {
       const attachment = field(props, "attachment");
@@ -308,7 +325,7 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     if (element.parentElement && mounted.has(element.parentElement)) unmount(element.parentElement);
   }
 
-  const selector = [DRAFT, FILE_DRAFT, SENT, SOURCE].join(",");
+  const selector = [DRAFT, FILE_DRAFT, COMPOSER_LINE, SENT, SOURCE, ROOT].join(",");
   function scan(element: HTMLElement) {
     if (element.matches(selector)) inspect(element);
     element.querySelectorAll<HTMLElement>(selector).forEach(inspect);
@@ -330,12 +347,13 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     }
     for (const message of messages) inspect(message);
     let removedFileDraft = false;
-    for (const original of mounted.keys()) {
+    for (const [original, entry] of mounted) {
       if (original.isConnected) continue;
-      if (original.querySelector(FILE_DRAFT)) removedFileDraft = true;
+      if (entry.fileDraft) removedFileDraft = true;
       unmount(original);
     }
     if (removedFileDraft) refreshFileFeedback();
+    compact.sync();
     for (const draft of drafts) if (!draft.isConnected) drafts.delete(draft);
     for (const [message, state] of sent)
       if (!message.isConnected) {
@@ -360,6 +378,8 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     navigation.clear();
     hide();
     for (const original of mounted.keys()) unmount(original);
+    compact.dispose();
+    submissions.dispose();
     for (const state of sent.values()) clearSaved(state);
     sent.clear();
     style.remove();

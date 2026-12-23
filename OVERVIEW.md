@@ -26,4 +26,4 @@ The plugin reads native review attachments and recognizes the review text Paseo 
 
 In chat, consecutive Claude task notifications share one visible label. Each task keeps its native status icon and available details, with standalone timestamps aligned beside the titles.
 
-The desktop and browser plugin uses the renderer and checkout cache from Paseo 0.18.2. A future change to either can require a plugin update.
+The desktop and browser plugin uses Paseo’s built-in renderer and checkout cache. Line comments work with the compact attachment tray in Paseo 0.22.3 and 0.22.4. Changes to the renderer or tray can require a plugin update.

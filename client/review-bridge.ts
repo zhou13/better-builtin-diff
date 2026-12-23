@@ -1,7 +1,7 @@
 import { field } from "./diff";
 import { draftCommentsSchema } from "./review-target";
 
-// Paseo 0.18.2 keeps attachment data and workspace navigation on the React owners of each pill.
+// Paseo keeps attachment data and workspace navigation on the React owners of its controls.
 export function currentFiber(element: HTMLElement) {
   const key = Object.keys(element).find((name) => name.startsWith("__reactFiber$"));
   const first = key && field(element, key);
@@ -22,8 +22,9 @@ export function reviewPane(element: HTMLElement) {
   for (const props of ownerProps(element)) {
     const value = field(props, "value");
     const open = field(value, "openPreferredTarget");
-    const serverId = field(value, "serverId");
-    const workspaceId = field(value, "workspaceId");
+    const workspace = field(value, "workspace") ?? value;
+    const serverId = field(workspace, "serverId");
+    const workspaceId = field(workspace, "workspaceId");
     if (
       typeof open === "function" &&
       typeof serverId === "string" &&
@@ -44,15 +45,20 @@ export function reviewPane(element: HTMLElement) {
   }
 }
 
-export function sentFrames(message: HTMLElement) {
+export function attachmentFrames(container: HTMLElement) {
   const frames = new Map<string, HTMLElement>();
   function visit(node: unknown) {
     for (; node; node = field(node, "sibling")) {
       const key = field(node, "key");
-      if (typeof key === "string" && (key.startsWith("review:") || key.startsWith("text:"))) {
+      const entry = field(field(node, "memoizedProps"), "entry");
+      if (
+        typeof key === "string" &&
+        !frames.has(key) &&
+        (key === field(entry, "key") || key.startsWith("review:") || key.startsWith("text:"))
+      ) {
         for (let child: unknown = node; child; child = field(child, "child")) {
           const element = field(child, "stateNode");
-          if (element instanceof HTMLElement && message.contains(element)) {
+          if (element instanceof HTMLElement && container.contains(element)) {
             frames.set(key, element);
             break;
           }
@@ -62,7 +68,7 @@ export function sentFrames(message: HTMLElement) {
       }
     }
   }
-  visit(field(currentFiber(message), "child"));
+  visit(field(currentFiber(container), "child"));
   return frames;
 }
 
@@ -84,7 +90,7 @@ function closeCommentEditors(id: string) {
 }
 
 // Paseo subscribes to Zustand stores with a hook whose dependencies are [api, selector].
-function* ownerStores(frame: HTMLElement) {
+export function* ownerStores(frame: HTMLElement) {
   for (let node = currentFiber(frame); node; node = field(node, "return")) {
     for (let hook = field(node, "memoizedState"); hook; hook = field(hook, "next")) {
       const memo = field(hook, "memoizedState");
@@ -93,19 +99,20 @@ function* ownerStores(frame: HTMLElement) {
       if (!Array.isArray(deps) || deps.length !== 2 || typeof deps[1] !== "function") continue;
       const api = deps[0];
       const getState = field(api, "getState");
+      const subscribe = field(api, "subscribe");
       if (
         typeof getState !== "function" ||
-        typeof field(api, "subscribe") !== "function" ||
+        typeof subscribe !== "function" ||
         typeof field(api, "getInitialState") !== "function"
       )
         continue;
-      yield getState;
+      yield { getState, subscribe };
     }
   }
 }
 
 export function openAgentIds(frame: HTMLElement, workspaceKey: string): string[] {
-  for (const getState of ownerStores(frame)) {
+  for (const { getState } of ownerStores(frame)) {
     const getTabs = field(getState(), "getWorkspaceTabs");
     if (typeof getTabs !== "function") continue;
     const tabs: unknown = getTabs(workspaceKey);
@@ -120,7 +127,7 @@ export function openAgentIds(frame: HTMLElement, workspaceKey: string): string[]
 }
 
 export function reviewDraft(frame: HTMLElement, key: string) {
-  for (const getState of ownerStores(frame)) {
+  for (const { getState } of ownerStores(frame)) {
     const state = getState();
     const remove = field(state, "deleteComment");
     if (

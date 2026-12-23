@@ -6,7 +6,7 @@ Search added, deleted, and unchanged lines directly in Paseo’s built-in **Chan
 
 ## Install
 
-Use Paseo 0.18.2 on desktop or web, with Git and npm available to the daemon. Install from GitHub on the Paseo host:
+Install from GitHub on the Paseo host. The plugin runs on desktop and web and requires Git and npm on the host.
 
 ```sh
 paseo plugin add git:zhou13/better-builtin-diff
@@ -22,4 +22,4 @@ paseo plugin add git:zhou13/better-builtin-diff
 - While writing a line comment, press **Shift+Enter** for a new line. Press **Enter** to save the comment, then **Enter** again to send all saved comments together. If several agent tabs are eligible, choose the recipient in Paseo’s picker.
 - In an ordinary file’s **Source** view, hover beside a line number and click **+**, or tap the left gutter on a touchscreen. Enter adds your comment, the line number, and the displayed source to an open agent’s chat draft. Shift+Enter inserts a newline. Choose the agent if several tabs are open. A second Enter sends that agent’s saved file comments. To send them together with diff comments or a prompt, use the chat composer. Click a file comment card to return to its source line.
 
-The plugin relies on the built-in viewer layout used by Paseo 0.18.2. See the [plugin overview](OVERVIEW.md) for supported comparisons and limits.
+Line comments support the Changes and Source views on Paseo 0.22.3 and 0.22.4, including the compact attachment tray. See the [plugin overview](OVERVIEW.md) for supported comparisons and limits.

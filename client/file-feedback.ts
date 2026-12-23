@@ -1,7 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { fileCommentId, fileComments } from "../shared/file-comments";
 import { fileCommentReview } from "./file-comment-review";
-import { openAgentIds } from "./review-bridge";
+import { openAgentIds } from "./host/pane";
 import type { reviewHistory } from "./review-history";
 
 export function fileFeedback(
@@ -38,7 +38,7 @@ export function fileFeedback(
     if (focus) send.focus({ preventScroll: true });
   }
   function restore(host: HTMLElement, workspaceId: string) {
-    const ids = openAgentIds(host, serverId + ":" + workspaceId);
+    const ids = openAgentIds(client, host, serverId, workspaceId);
     const previous = remembered.get(workspaceId);
     if (previous && ids.includes(previous) && notes(previous).length) {
       show(host, workspaceId, previous);
@@ -56,7 +56,7 @@ export function fileFeedback(
     if (
       !composer ||
       !selected.length ||
-      !openAgentIds(host, serverId + ":" + workspaceId).includes(agentId)
+      !openAgentIds(client, host, serverId, workspaceId).includes(agentId)
     ) {
       send.remove();
       return;

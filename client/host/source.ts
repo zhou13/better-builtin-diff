@@ -1,6 +1,14 @@
-import { field } from "./diff";
+import { ownerProps } from "./react";
+import { field } from "../field.ts";
 
 export const SOURCE = '[data-testid="file-source-editor"]';
+
+export function filePath(host: HTMLElement) {
+  for (const props of ownerProps(host)) {
+    const path = field(field(props, "file"), "path");
+    if (typeof path === "string") return path;
+  }
+}
 
 function sourceView(host: HTMLElement) {
   const tile = field(host.querySelector(".cm-content"), "cmTile");

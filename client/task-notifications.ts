@@ -1,4 +1,4 @@
-import { reviewPane } from "./review-bridge";
+import { readPane } from "./host/pane";
 
 const chat = '[data-testid="agent-chat-scroll"]';
 const badge = '[data-testid="tool-call-badge"]';
@@ -53,7 +53,7 @@ export function installTaskNotifications(serverId: string) {
   `;
   document.head.append(style);
   function mark(element: HTMLElement) {
-    if (reviewPane(element)?.serverId === serverId) element.dataset.bbdNotices = serverId;
+    if (readPane(element)?.serverId === serverId) element.dataset.bbdNotices = serverId;
   }
   const observer = new MutationObserver((records) => {
     for (const record of records)

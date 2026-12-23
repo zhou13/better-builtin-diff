@@ -1,25 +1,10 @@
-import { checkoutCache } from "./checkout";
-import { field, locateComment, readLayout } from "./diff";
-import { ownerProps, reviewPane } from "./review-bridge";
+import { selectComparison } from "./host/changes";
+import { matchesComparison } from "./host/checkout";
+import { locateComment, readLayout } from "./diff";
+import { readPane } from "./host/pane";
 import type { Review, ReviewComment } from "./review-target";
-import { SOURCE, renderedSourceLine } from "./source-lines";
-import { bindSurface, ROOT, SCROLL, visible } from "./surface";
-
-function selectComparison(panel: HTMLElement, review: Review) {
-  const trigger = panel.querySelector<HTMLElement>('[data-testid$="-status-trigger"]');
-  if (!trigger) return false;
-  const action = { all: "onSelectAll", base: "onSelectBase", uncommitted: "onSelectUncommitted" }[
-    review.mode
-  ];
-  for (const props of ownerProps(trigger)) {
-    const select = field(props, action);
-    if (typeof select !== "function") continue;
-    if (field(props, "diffMode") === review.mode) return false;
-    select();
-    return true;
-  }
-  return false;
-}
+import { SOURCE, renderedSourceLine } from "./host/source";
+import { bindSurface, ROOT, SCROLL, WORKING_DIFF, visible } from "./host/surface";
 
 export function reviewNavigation(report: (message: string) => void) {
   let timer = 0;
@@ -33,21 +18,22 @@ export function reviewNavigation(report: (message: string) => void) {
   }
 
   function reveal(
-    pane: NonNullable<ReturnType<typeof reviewPane>>,
+    pane: NonNullable<ReturnType<typeof readPane>>,
     review: Review,
     comment: ReviewComment
   ) {
     clear();
     if (comment.sourceFile) {
+      if (!pane.openSource) return report("This version of Paseo cannot open the source line.");
       pane.openSource(comment.filePath, comment.lineNumber);
       const until = performance.now() + 6000;
       const highlight = () => {
         for (const host of document.querySelectorAll<HTMLElement>(SOURCE)) {
           if (!visible(host)) continue;
-          const destination = reviewPane(host);
+          const destination = readPane(host);
           if (destination?.serverId !== pane.serverId || destination.workspaceId !== pane.workspaceId ||
-              field(destination.target, "path") !== comment.filePath ||
-              field(destination.target, "lineStart") !== comment.lineNumber) continue;
+              destination.path !== comment.filePath ||
+              destination.lineStart !== comment.lineNumber) continue;
           const line = renderedSourceLine(host, comment.lineNumber);
           if (line) {
             flash = line.animate([{ backgroundColor: "rgba(235, 175, 52, .38)" }, { backgroundColor: "transparent" }], 2400);
@@ -60,21 +46,20 @@ export function reviewNavigation(report: (message: string) => void) {
       return;
     }
     const request = Date.now();
+    if (!pane.openFile) return report("This version of Paseo cannot open the diff line.");
     pane.openFile(comment.filePath, request);
     const deadline = performance.now() + 6000;
     let failure = "The commented line is no longer visible in this diff.";
     let switchedMode = false;
     let previous: unknown;
     function seek() {
-      for (const panel of document.querySelectorAll<HTMLElement>(
-        '[data-testid="working-diff-panel"]'
-      )) {
+      for (const panel of document.querySelectorAll<HTMLElement>(WORKING_DIFF)) {
         if (!visible(panel)) continue;
-        const destination = reviewPane(panel);
+        const destination = readPane(panel);
         if (
           destination?.serverId !== pane.serverId ||
           destination.workspaceId !== pane.workspaceId ||
-          field(destination.target, "focusRequestId") !== request
+          destination.focusRequestId !== request
         )
           continue;
         if (!switchedMode && selectComparison(panel, review)) {
@@ -91,19 +76,7 @@ export function reviewNavigation(report: (message: string) => void) {
         if (!scroll || !model) continue;
         const section = model.files.find((file) => file.path === comment.filePath);
         const sample = section ?? model.files[0];
-        const queries = checkoutCache(root)
-          ?.getQueryCache()
-          .findAll({ queryKey: ["checkoutDiff", pane.serverId, review.cwd] });
-        const comparisons = queries?.filter(
-          (q) => sample && q.state.data?.files.some((f) => f.hunks === sample.file.hunks)
-        );
-        if (
-          !comparisons?.some(
-            ({ queryKey: key }) =>
-              key[3] === review.mode &&
-              (review.mode === "uncommitted" || (key[4] || null) === (review.baseRef || null))
-          )
-        ) {
+        if (!sample || !matchesComparison(root, pane.serverId, review, sample.file.hunks)) {
           failure = "Open the original comparison to see this commented line.";
           continue;
         }

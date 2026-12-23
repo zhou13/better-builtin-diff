@@ -1,5 +1,5 @@
 import { fileCommentType, fileLocation } from "../shared/file-comments";
-import { field } from "./diff";
+import { field } from "./field.ts";
 import type { Review } from "./review-target";
 
 const cache = new WeakMap<object, Review>();

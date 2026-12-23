@@ -1,8 +1,8 @@
-import { field } from "./diff";
-import { fileCommentReview } from "./file-comment-review";
-import { ownerStores } from "./review-bridge";
-import type { reviewHistory } from "./review-history";
-import { reviewSchema } from "./review-target";
+import { field } from "../field.ts";
+import { fileCommentReview } from "../file-comment-review";
+import { ownerStores } from "./react";
+import type { reviewHistory } from "../review-history";
+import { reviewSchema } from "../review-target";
 
 export function attachmentReviews(attachments: readonly unknown[]) {
   return attachments.flatMap((item) => {

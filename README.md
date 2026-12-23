@@ -23,3 +23,11 @@ paseo plugin add git:zhou13/better-builtin-diff
 - In an ordinary file’s **Source** view, hover beside a line number and click **+**, or tap the left gutter on a touchscreen. Enter adds your comment, the line number, and the displayed source to an open agent’s chat draft. Shift+Enter inserts a newline. Choose the agent if several tabs are open. A second Enter sends that agent’s saved file comments. To send them together with diff comments or a prompt, use the chat composer. Click a file comment card to return to its source line.
 
 Line comments support the Changes and Source views on Paseo 0.22.3 and 0.22.4, including the compact attachment tray. See the [plugin overview](OVERVIEW.md) for supported comparisons and limits.
+
+## Check a Paseo upgrade
+
+Run `npm ci`, `npm run typecheck` and `npm test` with Node.js 24 or later. For a browser check, install Chromium once with `npx playwright install --only-shell chromium` and run `npm run test:paseo`. Set `PASEO_CLI` to an absolute executable path to test a specific installation. The test starts an isolated local daemon with a temporary Git repository and a mock agent. It checks the branch copy control, search on both sides, expansion in both directions, sending a review, jumping from a sent card and deleting a source comment.
+
+The **Paseo compatibility** workflow checks the minimum supported release and the current stable release on pushes to main and pull requests. Run it manually with a version number or npm tag such as `nightly` to check an upcoming release.
+
+Paseo exposes workspace tabs through its public API starting in 0.19. The canvas layout, diff cache and native review controls still require internal access. Keep changes to those bindings in the client host adapters and add a test for each new shape. The plugin leaves the native draft in place when it cannot match its comments to individual delete actions.

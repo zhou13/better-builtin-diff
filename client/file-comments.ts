@@ -1,10 +1,9 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { fileComment, fileCommentId, fileComments } from "../shared/file-comments";
 import type { fileFeedback } from "./file-feedback";
-import { field } from "./diff";
-import { openAgentIds, ownerProps, reviewPane } from "./review-bridge";
-import { SOURCE, lineUnderPointer, sourceLineText } from "./source-lines";
-import { visible } from "./surface";
+import { openAgentIds, readPane } from "./host/pane";
+import { SOURCE, filePath, lineUnderPointer, sourceLineText } from "./host/source";
+import { visible } from "./host/surface";
 
 const css = `
 .bbd-file-plus { position:absolute; left:1px; width:19px; height:19px; z-index:2; padding:0; border:0; border-radius:4px; background:var(--colors-accent,var(--colors-foreground,CanvasText)); color:var(--colors-accent-foreground,var(--colors-surface0,Canvas)); cursor:pointer; font:600 16px/18px system-ui }
@@ -24,13 +23,6 @@ function button(label: string) {
   element.type = "button";
   element.textContent = label;
   return element;
-}
-
-function filePath(host: HTMLElement) {
-  for (const props of ownerProps(host)) {
-    const path = field(field(props, "file"), "path");
-    if (typeof path === "string") return path;
-  }
 }
 
 export function installFileComments(
@@ -61,7 +53,7 @@ export function installFileComments(
       return;
     }
     if (host.dataset.bbdFileSource !== serverId) {
-      if (reviewPane(host)?.serverId !== serverId) {
+      if (readPane(host)?.serverId !== serverId) {
         removePlus();
         return;
       }
@@ -97,13 +89,12 @@ export function installFileComments(
       removePlus();
       return;
     }
-    const pane = reviewPane(host);
+    const pane = readPane(host);
     const absolute = filePath(host);
-    const path = field(pane?.target, "path");
+    const path = pane?.path;
     if (!pane || !absolute || typeof path !== "string") return;
     const origin = { path, absolute, number, text, workspaceId: pane.workspaceId };
-    const workspaceKey = serverId + ":" + pane.workspaceId;
-    const ids = openAgentIds(host, workspaceKey);
+    const ids = openAgentIds(client, host, serverId, origin.workspaceId);
     const form = document.createElement("div");
     form.className = "bbd-file-editor";
     form.setAttribute("role", "dialog");
@@ -159,7 +150,7 @@ export function installFileComments(
         return;
       }
       const composer = client.composers({ agentId })[0];
-      if (!composer || !openAgentIds(host, workspaceKey).includes(agentId)) {
+      if (!composer || !openAgentIds(client, host, serverId, origin.workspaceId).includes(agentId)) {
         label.textContent = "Reopen the agent tab to save this comment.";
         return;
       }
@@ -212,7 +203,7 @@ export function installFileComments(
     if (!(event.target instanceof Element)) return;
     const host = event.target.closest<HTMLElement>(SOURCE);
     if (!host || (event.relatedTarget instanceof Node && host.contains(event.relatedTarget))) return;
-    const pane = reviewPane(host);
+    const pane = readPane(host);
     if (pane?.serverId === serverId) {
       host.dataset.bbdFileSource = serverId;
       feedback.restore(host, pane.workspaceId);

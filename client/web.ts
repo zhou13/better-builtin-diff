@@ -1,7 +1,6 @@
 import { Platform } from "react-native";
 import {
   activeMatchIndex,
-  field,
   findMatches,
   locate,
   MATCH_LIMIT,
@@ -10,7 +9,7 @@ import {
   type Match,
 } from "./diff";
 
-import { ROOT, SCROLL, bindSurface, color, visible } from "./surface";
+import { ROOT, SCROLL, bindSurface, collapsedHeader, color, horizontalScroll, visible } from "./host/surface";
 
 const BAR = '[data-paseo-diff-find="bar"]';
 
@@ -185,9 +184,7 @@ function makeFindBar(root: HTMLElement, scroller: HTMLElement, onClose: () => vo
       draw([]);
       if (reveal && expanding !== file.path) {
         scroller.scrollTop = file.top;
-        const header = scroller.querySelector<HTMLElement>(
-          '[data-testid="diff-file-' + file.fileIndex + '-toggle"][aria-expanded="false"]'
-        );
+        const header = collapsedHeader(scroller, file.fileIndex);
         if (header) {
           expanding = file.path;
           header.click();
@@ -217,11 +214,7 @@ function makeFindBar(root: HTMLElement, scroller: HTMLElement, onClose: () => vo
         return;
       }
     }
-    const horizontal = model.wrapLines
-      ? null
-      : scroller.querySelector<HTMLElement>(
-          '[data-testid="diff-file-' + file.fileIndex + '-horizontal-scroll"]'
-        );
+    const horizontal = model.wrapLines ? null : horizontalScroll(scroller, file.fileIndex);
     const first = spans[0];
     if (reveal && first && horizontal) {
       const left = first.x - horizontal.scrollLeft;

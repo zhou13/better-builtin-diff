@@ -1,8 +1,6 @@
+import { SWITCHER, branchName } from "./host/changes";
 import { copyText } from "@getpaseo/plugin/client/ui";
-import { field } from "./diff";
-import { ownerProps } from "./review-bridge";
 
-const SWITCHER = '[data-testid="changes-branch-switcher"]';
 const copyLabel = "Copy branch name";
 const icons = {
   copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',
@@ -14,15 +12,6 @@ const css = `
 .bbd-copy-branch:hover,.bbd-copy-branch:focus-visible { color:var(--colors-foreground,CanvasText); background:var(--colors-interaction-highlight,ButtonFace) }
 .bbd-branch-status { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap }
 `;
-
-function branchName(trigger: HTMLElement, serverId: string) {
-  for (const props of ownerProps(trigger)) {
-    if (field(props, "isGitCheckout") === true && field(props, "serverId") === serverId) {
-      // Paseo truncates this label with CSS. Its text node contains the full checked-out name.
-      return trigger.firstElementChild?.textContent || undefined;
-    }
-  }
-}
 
 function attach(trigger: HTMLElement, serverId: string, status: HTMLElement) {
   const button = document.createElement("button");

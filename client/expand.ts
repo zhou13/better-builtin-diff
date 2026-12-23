@@ -1,6 +1,6 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { contextRpc, PAGE } from "../shared/context";
-import { checkoutCache, findCheckout, replaceFile } from "./checkout";
+import { checkoutCache, currentFile, findCheckout, replaceFile } from "./host/checkout";
 import {
   contextRange,
   expand,
@@ -10,8 +10,9 @@ import {
   type Direction,
   type FileDiff,
 } from "./context";
-import { field, readLayout, type Layout } from "./diff";
-import { bindSurface, color, ROOT, SCROLL, visible } from "./surface";
+import { field } from "./field";
+import { readLayout, type Layout } from "./diff";
+import { bindSurface, color, ROOT, SCROLL, visible } from "./host/surface";
 
 type Checkout = NonNullable<ReturnType<typeof findCheckout>>;
 type Surface = NonNullable<ReturnType<typeof bindSurface>>;
@@ -95,7 +96,7 @@ function attach(
   async function click(checkout: Checkout, index: number, direction: Direction) {
     if (loading || disposed) return;
     const { query, file, source, baseRef, ignoreWhitespace } = checkout;
-    if (!query.state.data?.files.includes(file)) {
+    if (currentFile(query, file.path) !== file) {
       notify("The diff refreshed. Click the current gap to expand it.");
       schedule();
       return;
@@ -128,7 +129,7 @@ function attach(
         notify("End of file");
         return;
       }
-      const live = query.state.data?.files.find((candidate) => candidate.path === file.path);
+      const live = currentFile(query, file.path);
       if (live && samePatch(file, live) && replaceFile(cache, query, live, next)) {
         const original = replacements.get(file)?.original ?? live;
         replacements.delete(file);
@@ -154,7 +155,7 @@ function attach(
 
   function restoreExpandedFiles() {
     for (const [expanded, saved] of replacements) {
-      const fresh = saved.query.state.data?.files.find((file) => file.path === expanded.path);
+      const fresh = currentFile(saved.query, expanded.path);
       if (fresh === expanded || (fresh && saved.checking === fresh)) continue;
       if (!fresh || !samePatch(saved.original, fresh)) {
         replacements.delete(expanded);
@@ -348,15 +349,8 @@ export function installExpansion(client: PluginClientContext, serverId: string) 
     const view = bindSurface(root),
       scroll = root.querySelector<HTMLElement>(SCROLL),
       cache = checkoutCache(root);
-    const workspaceId = field(view?.scope, "workspaceId");
-    if (
-      view &&
-      scroll &&
-      cache &&
-      field(view.scope, "serverId") === serverId &&
-      typeof workspaceId === "string"
-    ) {
-      surfaces.set(root, attach(root, scroll, view, cache, serverId, workspaceId, client));
+    if (view?.scope?.serverId === serverId && scroll && cache) {
+      surfaces.set(root, attach(root, scroll, view, cache, serverId, view.scope.workspaceId, client));
     }
   }
   function scan() {

@@ -1,6 +1,6 @@
-import { field } from "./diff";
-import { fileCommentReview } from "./file-comment-review";
-import { attachmentFrames, ownerProps } from "./review-bridge";
+import { field } from "../field.ts";
+import { fileCommentReview } from "../file-comment-review";
+import { attachmentFrames, ownerProps } from "./react";
 
 export const ATTACHMENT_LINE = '[data-testid="attachment-line"]';
 export const COMPOSER_LINE = '[data-testid="composer-attachment-tray"] ' + ATTACHMENT_LINE;

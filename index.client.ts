@@ -1,5 +1,6 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { Platform } from "react-native";
+import { features } from "./client/host/features";
 import { installBranchCopy } from "./client/branch-copy";
 import { installExpansion } from "./client/expand";
 import { installMovedFiles } from "./client/moved-files";
@@ -14,11 +15,32 @@ import { installDiffFind } from "./client/web";
 
 export default function contribute(client: PluginClientContext) {
   if (Platform.OS !== "web") return () => {};
-  const stopAttachmentSource = client.addAttachmentSource(fileComments);
-  const find = installDiffFind();
+  const { add, dispose } = features();
+  const attachments = add("file attachments", () => client.addAttachmentSource(fileComments));
+  add("diff search", () => {
+    const find = installDiffFind();
+    add("search command", () =>
+      client.addCommandCenterItem({
+        id: "find",
+        context: "workspace",
+        title: "Find in Changes",
+        icon: "Search",
+        keywords: [
+          "diff",
+          "search",
+          "Better Built-in Diff",
+          "better-builtin-diff",
+          "Native Changes+",
+          "Diff Scout",
+          "scout",
+        ],
+        onSelect: () => find.open(),
+      })
+    );
+    return find.dispose;
+  });
   let stopped = false;
   let retry = 0;
-  let stopHost: (() => void) | undefined;
   async function start() {
     let serverId: string;
     try {
@@ -28,40 +50,27 @@ export default function contribute(client: PluginClientContext) {
       return;
     }
     if (stopped) return;
-    const stopBranchCopy = installBranchCopy(serverId);
-    const stopMovedFiles = installMovedFiles(serverId);
-    const stopExpansion = installExpansion(client, serverId);
+    add("branch copy", () => installBranchCopy(serverId));
+    add("moved files", () => installMovedFiles(serverId));
+    add("diff expansion", () => installExpansion(client, serverId));
+    add("review shortcuts", () => installReviewKeys(serverId));
+    add("task notifications", () => installTaskNotifications(serverId));
     const history = reviewHistory();
-    const feedback = fileFeedback(client, serverId, history);
-    const stopReviews = installReviewCards(serverId, history, feedback.refresh);
-    const stopReviewKeys = installReviewKeys(serverId);
-    const stopFiles = installFileComments(client, serverId, feedback);
-    const stopNotifications = installTaskNotifications(serverId);
-    stopHost = () => {
-      stopFiles();
-      stopReviewKeys();
-      stopNotifications();
-      stopBranchCopy();
-      stopMovedFiles();
-      stopReviews();
-      history.close();
-      stopExpansion();
-    };
+    add("review history", () => history.close);
+    let refresh = () => {};
+    if (attachments) {
+      add("file comments", () => {
+        const feedback = fileFeedback(client, serverId, history);
+        refresh = feedback.refresh;
+        return installFileComments(client, serverId, feedback);
+      });
+    }
+    add("review cards", () => installReviewCards(serverId, history, refresh));
   }
   void start();
-  client.addCommandCenterItem({
-    id: "find",
-    context: "workspace",
-    title: "Find in Changes",
-    icon: "Search",
-    keywords: ["diff", "search", "Better Built-in Diff", "better-builtin-diff", "Native Changes+", "Diff Scout", "scout"],
-    onSelect: () => find.open(),
-  });
   return () => {
     stopped = true;
     clearTimeout(retry);
-    stopHost?.();
-    stopAttachmentSource();
-    find.dispose();
+    return dispose();
   };
 }

@@ -1,0 +1,43 @@
+name: Paseo compatibility
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Paseo CLI version or npm tag
+        default: latest
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        paseo: ["0.18.2", "${{ inputs.version || 'latest' }}"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Run the plugin in Paseo
+        env:
+          PASEO_VERSION: ${{ matrix.paseo }}
+        run: |
+          npm install --prefix "$RUNNER_TEMP/cli" --ignore-scripts "@getpaseo/cli@$PASEO_VERSION"
+          PASEO_CLI="$RUNNER_TEMP/cli/node_modules/.bin/paseo" npm run test:paseo

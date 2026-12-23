@@ -1,23 +1,11 @@
-import { field } from "./diff";
-import { ownerProps } from "./review-bridge";
+import { TREE, HEADER, treeFiles } from "./host/changes";
+import { field } from "./field.ts";
 
-const TREE = '[data-testid="changes-file-tree"]';
-const HEADER = '[data-testid^="diff-tree-file-"][data-testid$="-header-content"]';
 const css = `
 [data-bbd-move-row] { display:grid !important; grid-template-columns:minmax(0, 1fr) auto; align-items:center }
 .bbd-move-detail { grid-column:1 / -1; min-width:0; margin-inline-start:24px; color:var(--colors-foreground-muted,GrayText); font:normal 0.75rem/1.4 system-ui,sans-serif; white-space:pre-wrap; overflow-wrap:anywhere }
 .bbd-move-detail bdi { display:inline-block; max-width:100%; vertical-align:top }
 `;
-
-function treeFiles(tree: HTMLElement, serverId: string): readonly unknown[] | undefined {
-  for (const props of ownerProps(tree)) {
-    const files: unknown = field(props, "files");
-    if (!Array.isArray(files) || typeof field(props, "onCollapsedFolderPathsChange") !== "function") continue;
-    const scope = field(field(props, "mode"), "workspaceFileDragScope");
-    if (field(scope, "serverId") === serverId) return files;
-    return;
-  }
-}
 
 function decorate(header: HTMLElement, file: unknown, serverId: string) {
   const from = field(file, "oldPath");

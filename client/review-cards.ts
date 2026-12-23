@@ -1,18 +1,15 @@
-import { fileCommentReview } from "./file-comment-review";
-import { field } from "./diff";
-import { attachmentFrames, ownerProps, reviewDraft, reviewPane } from "./review-bridge";
-import { ATTACHMENT_LINE, COMPOSER_LINE, compactDrafts, compactReviewRows } from "./compact-reviews";
+import { DRAFT, FILE_DRAFT, SENT, legacyDraft, messageContent, sentMessage, sentReviews } from "./host/attachments";
+import { reviewDraft } from "./host/review";
+import { readPane } from "./host/pane";
+import { ATTACHMENT_LINE, COMPOSER_LINE, compactDrafts, compactReviewRows } from "./host/compact-reviews";
 import { draftRemovals } from "./review-draft";
 import type { reviewHistory } from "./review-history";
 import { reviewNavigation } from "./review-navigation";
-import { attachmentReviews, watchReviewSubmissions } from "./review-submissions";
-import { ROOT } from "./surface";
-import { SOURCE } from "./source-lines";
+import { attachmentReviews, watchReviewSubmissions } from "./host/submissions";
+import { ROOT } from "./host/surface";
+import { SOURCE } from "./host/source";
 import { readReviewText, reviewSchema, type Review, type ReviewComment } from "./review-target";
 
-const DRAFT = '[data-testid="composer-review-attachment-pill"]';
-const FILE_DRAFT = '[data-testid="composer-plugin-resource-attachment-pill"]';
-const SENT = '[data-testid="user-message"]';
 const css = `
 [data-bbd-review-original],[data-bbd-only-reviews] { display:none !important }
 .bbd-compact-reviews { display:flex; flex-wrap:wrap; gap:5px; max-width:100%; min-width:0 }
@@ -125,7 +122,7 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     const disabled = locked ?? (isDraft && frame.getAttribute("aria-disabled") === "true");
     const previous = mounted.get(original);
     if (previous?.attachment === raw && previous?.disabled === disabled) return;
-    const pane = reviewPane(frame.closest<HTMLElement>(SENT) ?? frame);
+    const pane = readPane(frame.closest<HTMLElement>(SENT) ?? frame);
     const parsed = reviewSchema.safeParse(raw);
     if (!pane || pane.serverId !== serverId || !parsed.success) {
       if (previous) unmount(original);
@@ -139,6 +136,7 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     const review: Review = parsed.data;
     const draft = draftKey ? reviewDraft(frame, draftKey) : undefined;
     const removals = draft ? draftRemovals(draft, review.comments) : [];
+    if (draftKey && removals.length !== review.comments.length) return;
     for (const [index, comment] of review.comments.entries()) {
       const button = document.createElement("button");
       button.className = "bbd-review-card";
@@ -200,97 +198,79 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
   }
 
   function inspectMessage(message: HTMLElement) {
-    for (const props of ownerProps(message)) {
-      const body = field(props, "message");
-      const agent = field(props, "agentId");
-      const id = field(props, "messageId") || field(props, "itemId");
-      if (typeof agent !== "string" || typeof id !== "string" || typeof body !== "string") continue;
-      const pane = reviewPane(message);
-      if (pane?.serverId !== serverId) return;
-      const key = JSON.stringify([serverId, pane.workspaceId, agent, id]);
-      let state = sent.get(message);
-      if (state && state.key !== key) {
-        clearSaved(state);
-        state = undefined;
+    const entry = sentMessage(message);
+    if (!entry) return;
+    const { agent, id, body, attachments } = entry;
+    const pane = readPane(message);
+    if (pane?.serverId !== serverId) return;
+    const key = JSON.stringify([serverId, pane.workspaceId, agent, id]);
+    let state = sent.get(message);
+    if (state && state.key !== key) {
+      clearSaved(state);
+      state = undefined;
+    }
+    state ??= { key, placeholders: [] };
+    sent.set(message, state);
+    if (attachments) {
+      clearSaved(state);
+      if (state.attachments !== attachments) {
+        state.attachments = attachments;
+        state.saved = attachmentReviews(attachments);
+        if (state.saved.length) void history.save(key, state.saved);
       }
-      state ??= { key, placeholders: [] };
-      sent.set(message, state);
-      const attachments = field(props, "attachments");
-      if (
-        Array.isArray(attachments) &&
-        attachments.some((item) => field(item, "type") === "review" || fileCommentReview(field(item, "externalResource")))
-      ) {
+      for (const { frame, review } of sentReviews(message, attachments)) mount(frame, review);
+    } else {
+      if (state.message !== body) {
         clearSaved(state);
-        const frames = attachmentFrames(message);
-        if (state.attachments !== attachments) {
-          state.attachments = attachments;
-          state.saved = attachmentReviews(attachments);
-          if (state.saved.length) void history.save(key, state.saved);
-        }
-        attachments.forEach((item, index) => {
-          const type = field(item, "type");
-          const frame = frames.get(type + ":" + index);
-          const review = type === "review" ? item : fileCommentReview(field(item, "externalResource"));
-          if (frame && review) mount(frame, review);
-        });
-      } else {
-        if (state.message !== body) {
-          clearSaved(state);
-          state.message = body;
-          state.rendered = readReviewText(body);
-        }
-        const reviews = state.rendered?.reviews ?? state.saved;
-        if (!reviews) {
-          if (state.attachments === null) return;
-          state.attachments = null;
-          const pending = state;
-          void history.read(key).then((reviews) => {
-            if (sent.get(message) !== pending || pending.saved || !message.isConnected) return;
-            pending.saved = reviews;
-            if (reviews.length) inspectMessage(message);
-          });
-          return;
-        }
-        if (!reviews.length) return;
-        const text = message.querySelector<HTMLElement>('[data-message-text="true"]');
-        // An attachment-only bubble either precedes the trailing controls or ends the content column.
-        const previewBody = text?.parentElement ?? message.querySelector<HTMLElement>(
-          ':scope > :first-child > :is(:has(+ [data-testid="user-message-trailing-row"]), :last-child:not([data-testid])) > :first-child > :first-child'
-        );
-        if (!previewBody) return;
-        if (text && state.rendered && state.nativeText !== text) {
-          state.nativeText?.removeAttribute("data-bbd-review-original");
-          state.prompt?.remove();
-          state.nativeText = text;
-          text.setAttribute("data-bbd-review-original", "");
-          const prompt = document.createElement("div");
-          prompt.className = text.className;
-          prompt.dir = "auto";
-          prompt.textContent = state.rendered.prompt;
-          if (state.rendered.prompt) text.after(prompt);
-          state.prompt = prompt;
-        }
-        reviews.forEach((review, i) => {
-          let original = state.placeholders[i];
-          if (!original?.isConnected) {
-            original = document.createElement("span");
-            previewBody.insertBefore(original, text);
-            state.placeholders[i] = original;
-          }
-          mount(original, review);
-        });
+        state.message = body;
+        state.rendered = readReviewText(body);
       }
-      return;
+      const reviews = state.rendered?.reviews ?? state.saved;
+      if (!reviews) {
+        if (state.attachments === null) return;
+        state.attachments = null;
+        const pending = state;
+        void history.read(key).then((reviews) => {
+          if (sent.get(message) !== pending || pending.saved || !message.isConnected) return;
+          pending.saved = reviews;
+          if (reviews.length) inspectMessage(message);
+        });
+        return;
+      }
+      if (!reviews.length) return;
+      const { text, previewBody } = messageContent(message);
+      if (!previewBody) return;
+      if (text && state.rendered && state.nativeText !== text) {
+        state.nativeText?.removeAttribute("data-bbd-review-original");
+        state.prompt?.remove();
+        state.nativeText = text;
+        text.setAttribute("data-bbd-review-original", "");
+        const prompt = document.createElement("div");
+        prompt.className = text.className;
+        prompt.dir = "auto";
+        prompt.textContent = state.rendered.prompt;
+        if (state.rendered.prompt) text.after(prompt);
+        state.prompt = prompt;
+      }
+      reviews.forEach((review, i) => {
+        let original = state.placeholders[i];
+        if (!original?.isConnected) {
+          original = document.createElement("span");
+          previewBody.insertBefore(original, text);
+          state.placeholders[i] = original;
+        }
+        mount(original, review);
+      });
     }
   }
 
   function inspect(element: HTMLElement) {
     if (element.matches(ROOT)) {
-      if (reviewPane(element)?.serverId === serverId) submissions.observe(element);
+      if (readPane(element)?.serverId === serverId) submissions.observe(element);
       return;
     }
     if (element.matches(SOURCE)) {
-      if (reviewPane(element)?.serverId === serverId) element.dataset.bbdFileSource = serverId;
+      if (readPane(element)?.serverId === serverId) element.dataset.bbdFileSource = serverId;
       return;
     }
     if (element.matches(SENT)) {
@@ -306,21 +286,10 @@ export function installReviewCards(serverId: string, history: ReturnType<typeof 
     }
     if (element.closest(ATTACHMENT_LINE)) return;
     drafts.add(element);
-    for (const props of ownerProps(element)) {
-      const attachment = field(props, "attachment");
-      const file = fileCommentReview(field(attachment, "item"));
-      if (file) {
-        mount(element, file, undefined, () => {
-          const remove = element.nextElementSibling;
-          if (remove instanceof HTMLElement) remove.click();
-        });
-        return;
-      }
-      const key = field(attachment, "reviewDraftKey");
-      if (field(attachment, "kind") === "review" && typeof key === "string" && key) {
-        mount(element, field(attachment, "attachment"), key);
-        return;
-      }
+    const draft = legacyDraft(element);
+    if (draft) {
+      mount(element, draft.raw, draft.draftKey, draft.remove);
+      return;
     }
     if (element.parentElement && mounted.has(element.parentElement)) unmount(element.parentElement);
   }

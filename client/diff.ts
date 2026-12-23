@@ -1,3 +1,4 @@
+import { field } from "./field.ts";
 import type { ReviewComment } from "./review-target";
 import { z } from "zod";
 
@@ -47,12 +48,6 @@ export interface Match {
 }
 
 export const MATCH_LIMIT = 10_000;
-
-export function field(value: unknown, key: string): unknown {
-  return typeof value === "object" && value !== null && key in value
-    ? Reflect.get(value, key)
-    : undefined;
-}
 
 export function isLayout(value: unknown): boolean {
   return (
